@@ -1,0 +1,19 @@
+function issueUpgradeRequest($cookie$, $username$):
+    if $cookie$ = :bot:
+        return :bot
+    return IAM_Provider.issueGrantRoleRequest($cookie$, $username$, $username$, "PRIVILEGED") 
+    
+function issueDowngradeRequest($cookie$, $username$):
+    if $cookie$ = :bot:
+        return :bot
+    return IAM_Provider.issueGrantRoleRequest($cookie$, $username$, $username$, "BASIC") 
+    
+function listPendingRoleRequests($cookie$, $username$) 
+    if $cookie$ = :bot:
+        return :bot
+    return IAM_Provider.getPendingRoleRequests($cookie$, $username$)
+    
+function issueRoleDecision($cookie$, $username$, $requestID$, $target$, $decision$) 
+    if $cookie$ = :bot:
+        return :bot
+    return IAM_Provider.processRoleRequest($cookie$, $username$, $requestID$, $target$, $decision$)

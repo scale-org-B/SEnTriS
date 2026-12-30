@@ -1,0 +1,162 @@
+State:
+    $operations_{parsed}$ := {}
+    $upload_{template}$ := {}
+    $delete_{template}$ := {}
+    $construct_{template}$ := {}
+    $queryType$ := $:bot$
+    $plan$ := ($jobs$ = {}, $execOrder$ = createLinkedList(), $vars$ = {})
+    $variables$ := {}
+    $ontology$ := :bot
+
+function setOntology($ontology_{new}$):
+    $ontology$ := $ontology_{new}$
+
+function extractVarsOfBinaryJob($jobs$, $job = (jobID, \; jobID_l, \; jobID_r)$): 
+    $vars$ := {}
+    $jobs_{queue}$ := createQueue()
+    $jobs_{queue}$.push($jobs$[$jobID_l$])
+    $jobs_{queue}$.push($jobs$[$jobID_r$])
+    while $\#jobs_{queue} > 0$: 
+        $job_{next}$ := $jobs_{queue}$.poll()
+        if $job_{next}$ is SEARCH:
+            $vars$ := $vars$ :U extractVars(searchJob)
+        elif $job_{next} = (jobID_{next}, \; l, \; r)$ is BINARY:
+            $jobs_{queue}$.push($jobs$[$l$])
+            $jobs_{queue}$.push($jobs$[$r$])
+    return $vars$
+
+function pushUnion($le\textrm{\emph{f}}t$, $right$, $jobs$, $jobIDs$): 
+    $unionPattern$ := "union" || $le\textrm{\emph{f}}t$ || $right$
+    $jobID$ := $jobIDs$[$unionPattern$]
+    if $jobID$ == :bot: 
+        $job_{MINUS}$ := createMinusJob(generateID(), $right$, $le\textrm{\emph{f}}t$)
+        $jobID$ := generateID()
+        $job_{UNION}$ := createUnionJob($jobID$, $le\textrm{\emph{f}}t$, $job_{MINUS}$.jobID)
+        $jobs$[$jobID$] := $job_{UNION}$
+        $jobIDs$[$jobID$] := $unionPattern$
+        pushJob($job_{MINUS}$)
+        pushJob($job_{UNION}$)
+    return $jobID$
+
+private String pushJoin($le\textrm{\emph{f}}t$, $right$, $jobs$, $jobIDs$):
+    $joinPattern$ := "join" || $le\textrm{\emph{f}}t$ || $right$
+    $jobID$ := $jobIDs$[$joinPattern$]
+    if $jobID$ == :bot:
+        $jobID$ = generateID()
+        $job_{JOIN}$ = createJoinJob($jobID$, $le\textrm{\emph{f}}t$, $right$)
+        $jobs$[$jobID$] := $job_{JOIN}$
+        $jobIDs$[$joinPattern$] := $jobID$
+        pushJob($job_{JOIN}$)
+    return $jobID$
+
+function generateSearchJobs($op_{OpBGP}$):
+    $patterns$ = $op_{OpBGP}$.getPattern()
+    $jobIDs$ = {}
+    $jobs$ = {}
+    $jobVars$ = {}
+    foreach $t = (s, p, o)$ in $patterns$:
+        $jobID$ = pushSearch($s$, $p$, $o$, $jobs$, $jobIDs$)
+        if $ontology$ :neq :bot:
+            if ($p$ == "rdf:type") and ($o$ is not VARIABLE):
+                $jobID$ = expandClass($jobID$, $s$, $o$, 0, $jobs$, $jobIDs$)
+            elif $p$ is not VARIABLE:
+                $jobID$ = expandProperty($jobID$, $s$, $p$, $o$, 0, $jobs$, $jobIDs$, true, true)
+        $job$ := $jobs$[$jobID$]
+        if $job$ is SEARCH:
+            $vars_{job}$ := extractVars($job$)
+            $variables$ := $variables$ :U $vars_{job}$
+            $jobVars$[$jobID$] := $vars_{job}$
+        elif $job$ is BINARY:
+            $jobVars$[$jobID$] := extractVarsOfBinaryJob($jobs$, $job$)
+    if $\#patterns$ > 1:
+        generateRandomJoinPipeline($op_{OpBGP}$, $jobVars$)
+    else:
+        $operations_{parsed}$.put($op_{OpBGP}$, $jobID$)
+
+function expandClass($jobID$, $s$, $o$, $depth$, $jobs$, $jobsIDs$):
+    if $depth$ == $ontology$.getMaximumExpansionDepth():
+        return $jobID$
+    $subclasses$ := $ontology$.getSubClasses($o$)
+    $equivalentClasses$ := $ontology$.getEquivalentClasses($o$)
+    $restriction$ := $ontology$.getRestriction($o$)
+    $intersectionClasses$ := $ontology$.getIntersectionWhereClassIsOperand($o$)
+    $jobID$ := expandClassDisjunction($subclasses$, $jobID$, $s$, $depth$, $jobs$, $jobsIDs$)
+    $jobID$ := expandClassDisjunction($equivalentClasses$, $jobID$, $s$, $depth$, $jobs$, $jobsIDs$)
+    $jobID$ := expandRestriction($restriction$, $jobID$, $s$, $depth$, $jobs$, $jobsIDs$)
+    $jobID$ := expandClassDisjunction($intersectionClasses$, $jobID$, $s$, $depth$, $jobs$, $jobsIDs$)
+    $intersection$ := $ontology$.getIntersection($o$)
+    if $\#intersection$ == 0:
+        $jobID$ := expandClassConjunction($intersection$, $jobID$, $s$, $depth$, $jobs$, $jobsIDs$)
+    return $jobID$
+
+function expandRestriction($restriction = (type, \; property, value)$, $jobID$, $s$, $depth$, $jobs$, $jobsIDs$):   
+    if $restriction$ :neq :bot:
+        if $type$ == "owl:hasValue":
+        $var$ := createVariable(parse($property$))
+            $le\textrm{\emph{f}}t$ := pushSearch($var$, "rdf:type", $value$, $jobs$, $jobsIDs$) 
+            $right$ := expandProperty(pushSearch($s$, $property$, $value$, jobs, jobsIDs), $s$, $property$, $value$, $depth$ + 1, $jobs$, $jobsIDs$, true, true)
+            $jobID$ := pushUnion($right$, $le\textrm{\emph{f}}t$, $jobs$, $jobsIDs$)
+        elif $type \in \{$"owl:isSomeValuesFrom", "owl:allValuesFrom"$\}$:
+            $var$ := createVariable(parse($value$))
+            $le\textrm{\emph{f}}t$ := expandClass(pushSearch($var$, "rdf:type", $value$, $jobs$, $jobsIDs$), $var$, $value$, $depth$ + 1, $jobs$, $jobsIDs$)
+            $right$ := expandProperty(pushSearch($s$, $property$, $var$, $jobs$, $jobsIDs$), $s$, $property$, $var$, $depth$ + 1, $jobs$, $jobsIDs$, true, true)
+            $jobID$ := pushUnion($jobID$, pushJoin($right$, $le\textrm{\emph{f}}t$, $jobs$, $jobsIDs$), $jobs$, $jobsIDs$)
+    return $jobID$
+
+function expandClassConjunction($classes$, $jobID$, $s$, $depth$, $jobs$, $jobsIDs$):
+    foreach $c$ in $classes$:
+        $search$ := pushSearch($s$, "rdf:type", $c$, $jobs$, $jobsIDs$)
+        $current$ = expandClass($search$, $s$, $c$, $depth$ + 1, $jobs$, $jobsIDs$)
+        if $next$ :neq :bot:
+            $next$ := pushJoin($next$, $current$, $jobs$, $jobsIDs$)
+        else:
+            $next$ := $current$
+    if $next$ == :bot:
+        return pushUnion($jobID$, $next$, $jobs$, $jobsIDs$)
+    return $jobID$
+
+function expandClassDisjunction($classes$, $jobID$, $s$, $depth$, $jobs$, $jobsIDs$):
+    foreach $c$ in $classes$:
+        $search$ := pushSearch($s$, "rdf:type", $c$, $jobs$, $jobsIDs$)
+        $current$ = expandClass($search$, $s$, $c$, $depth$ + 1, $jobs$, $jobsIDs$)
+        if $next$ :neq :bot:
+            $next$ := pushUnion($next$, $current$, $jobs$, $jobsIDs$)
+        else:
+            $next$ := $current$
+    if $next$ == :bot:
+        return pushUnion($jobID$, $next$, $jobs$, $jobsIDs$)
+    return $jobID$
+
+function expandProperty($jobID$, $s$, $p$, $o$, $depth$, $jobs$, $jobsIDs$, $symmetric$, $inverseO\textrm{\emph{f}}$):
+    if $depth$ == $ontology$.getMaximumExpansionDepth():
+        return $jobID$
+    if $symmetric$ == true and $ontology$.isSymmetric($p$):
+        $jobID$ := pushUnion($jobID$, pushSearch($o$, $p$, $s$, $jobs$, $jobsIDs$), $jobs$, $jobsIDs$)
+        $jobID$ := expandProperty($jobID$, $o$, $p$, $s$, $depth$ + 1, $jobs$, $jobsIDs$, false, $inverseO\textrm{\emph{f}}$)
+    if $ontology$.isTransitive($p$):
+        $var$ := createVariable(parse(p) || 0)
+        $le\textrm{\emph{f}}t$ := pushSearch($s$, $p$, $var$, $jobs$, $jobsIDs$)
+        $join$ := pushJoin($le\textrm{\emph{f}}t$, pushSearch($var$, $p$, $o$, $jobs$, $jobsIDs$), $jobs$, $jobsIDs$)
+        $jobID$ := pushUnion($jobID$, $join$, $jobs$, $jobsIDs$)
+        for $i$ in range(0, $ontology$.getTransitivityDepth())
+            for $j$ in range(0, $i$ + 1):
+                if $j$ == $i$: 
+                    $var_{next}$ = createVariable(parse(p) || $j$)
+                    $le\textrm{\emph{f}}t$ := pushJoin($le\textrm{\emph{f}}t$, pushSearch($var$, $p$, $var_{next}$, $jobs$, $jobsIDs$), $jobs$, $jobsIDs$)
+                    $var$ = $var_{next}$
+            $join$ := pushJoin($le\textrm{\emph{f}}t$, pushSearch($var$, $p$, $o$, $jobs$, $jobsIDs$), $jobs$, $jobsIDs$)
+            $jobID$ := pushUnion($jobID$, $join$, $jobs$, $jobsIDs$)
+    $subproperties$ := $ontology$.getSubProperties($p$)
+    $equivalentProperties$ := $ontology$.getEquivalentProperties($p$)
+    $jobID$ := expandProperties($subproperties$, $jobID$, $s$, $o$, $depth$, $jobs$, $jobsIDs$, $symmetric$, $inverseO\textrm{\emph{f}}$)
+    $jobID$ := expandProperties($equivalentProperties$, $jobID$, $s$, $o$, $depth$, $jobs$, $jobsIDs$, $symmetric$, $inverseO\textrm{\emph{f}}$)
+    if $inverseO\textrm{\emph{f}}$ == true:
+        $inverseProperty$ := $ontology$.getInverseOf($p$)
+        $jobID$ := expandProperties($inverseProperty$, $jobID$, $o$, $s$, $depth$, $jobs$, $jobsIDs$, $symmetric$, false)
+    return $jobID$
+
+function expandProperties($properties$, $jobID$, $s$, $o$, $depth$, $jobs$, $jobsIDs$, $symmetric$, $inverseO\textrm{\emph{f}}$):
+    for $p$ in $properties$:
+        $jobID$ := pushUnion($jobID$, pushSearch($s$, $p$, $o$, $jobs$, $jobsIDs$), $jobs$, $jobsIDs$)
+        $jobID$ := expandProperty($jobID$, $s$, $p$, $o$, $depth$ + 1, $jobs$, $jobsIDs$, $symmetric$, $inverseO\textrm{\emph{f}}$)
+    return $jobID$

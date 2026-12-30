@@ -1,0 +1,124 @@
+State:
+    $triplestores$ := {}
+    $SEPARATOR_{I}$ := fetchConfig($SEPARATOR_{I}$) // A configurable parameter, must provide a value that does not belong to the charset used for nodes
+    $SEPARATOR_{II}$ := fetchConfig($SEPARATOR_{II}$) // Must be different than $SEPARATOR_{I}$, and follow the same restrictions
+    $SEPARATOR_{III}$ := fetchConfig($SEPARATOR_{III}$) // Must be different than $SEPARATOR_{I}$ and $SEPARATOR_{II}$, and follow the same restrictions
+
+function save($triplestoreID$, $triples$):
+    foreach $t$ in $triples$:
+        saveTriple($t$)
+    return "SUCCESS"
+
+function delete($triplestoreID$):
+    $triplestores$ := $triplestores$ / { $triplestores$[$triplestoreID$] }
+    return "SUCCESS"
+
+function delete($triplestoreID$, $triples$):
+    foreach $t$ in $triples$:
+        deleteTriple($t$)
+    return "SUCCESS"
+
+function saveTriple($triple = (s, p, o)$):
+    $parsed_s$ := parseNode($s$)
+    $parsed_p$ := parseNode($p$)
+    $parsed_o$ := parseNode($o$)
+    $keyword_s$ := parseKeyword($s$)
+    $keyword_p$ := parseKeyword($p$)
+    $keyword_o$ := parseKeyword($o$)
+    save($triplestoreID$, "PO", $keyword_s$, $parsed_p$, $parsed_o$)
+    save($triplestoreID$, "SO", $keyword_p$, $parsed_s$, $parsed_o$)
+    save($triplestoreID$, "SP", $keyword_o$, $parsed_s$, $parsed_p$)
+    save($triplestoreID$, "S", $keyword_p$, $keyword_o$, $parsed_s$)
+    save($triplestoreID$, "P", $keyword_s$, $keyword_o$, $parsed_p$)
+    save($triplestoreID$, "O", $keyword_s$, $keyword_p$, $parsed_o$)
+
+function deleteTriple($triple = (s, p, o)$):
+    $parsed_s$ := parseNode($s$)
+    $parsed_p$ := parseNode($p$)
+    $parsed_o$ := parseNode($o$)
+    $keyword_s$ := parseKeyword($s$)
+    $keyword_p$ := parseKeyword($p$)
+    $keyword_o$ := parseKeyword($o$)
+    delete($triplestoreID$, "PO", $keyword_s$, $parsed_p$, $parsed_o$)
+    delete($triplestoreID$, "SO", $keyword_p$, $parsed_s$, $parsed_o$)
+    delete($triplestoreID$, "SP", $keyword_o$, $parsed_s$, $parsed_p$)
+    delete($triplestoreID$, "S", $keyword_p$, $keyword_o$, $parsed_s$)
+    delete($triplestoreID$, "P", $keyword_s$, $keyword_o$, $parsed_p$)
+    delete($triplestoreID$, "O", $keyword_s$, $keyword_p$, $parsed_o$)
+
+function save($triplestoreID$, $varPattern$, $keyword$, $node_1$, $node_2$):
+    $index$ := generateIndex($varPattern$, $keyword$)
+    $triplestores$[$triplestoreID$][$index$] := $triplestores$[$triplestoreID$][$index$] :U { $node_1$ || $SEPARATOR_{III}$ || $node_2$ }
+
+function save($triplestoreID$, $varPattern$, $keyword_1$, $keyword_2$, $node$):
+    $index$ := generateIndex($varPattern$, $keyword_1$, $keyword_2$)
+    $triplestores$[$triplestoreID$][$index$] := $triplestores$[$triplestoreID$][$index$] :U { $node$ }
+
+function delete($triplestoreID$, $varPattern$, $keyword$, $node_1$, $node_2$):
+    $index$ := generateIndex($varPattern$, $keyword$)
+    $triplestores$[$triplestoreID$][$index$] := $triplestores$[$triplestoreID$][$index$] / { $node_1$ || $SEPARATOR_{III}$ || $node_2$ }
+
+function delete($triplestoreID$, $varPattern$, $keyword_1$, $keyword_2$, $node$):
+    $index$ := generateIndex($varPattern$, $keyword_1$, $keyword_2$)
+    $triplestores$[$triplestoreID$][$index$] := $triplestores$[$index$] / { $node$ }
+
+function generateIndex($varPattern$, $keyword$):
+    return $SEPARATOR_{II}$ || $varPattern$ || $SEPARATOR_{II}$ || $keyword$ 
+
+function generateIndex($varPattern$, $keyword_1$, $keyword_2$):
+    return $SEPARATOR_{II}$ || $varPattern$ || $SEPARATOR_{II}$ || $node_1$ || $SEPARATOR_{II}$ || $node_2$
+
+function search($triplestoreID$, $varPattern$, $s$, $p$, $o$):
+    switch($varPattern$):
+        case "S": return fetchBindings($triplestoreID$, generateIndex("S", $p$, $o$), $s$)
+        case "P": return fetchBindings($triplestoreID$, generateIndex("P", $s$, $o$), $p$)
+        case "O": return fetchBindings($triplestoreID$, generateIndex("P", $s$, $p$), $o$)
+        case "PO": return fetchBindings($triplestoreID$, generateIndex("PO", $s$), $p$, $o$)
+        case "SO": return fetchBindings($triplestoreID$, generateIndex("SO", $p$), $s$, $o$)
+        case "SP": return fetchBindings($triplestoreID$, generateIndex("SP", $o$), $s$, $p$)
+        default: throw NotImplementedException()
+
+function fetchBindings($triplestoreID$, $index$, $var$):
+    $table$ := createBindingsTable()
+    $table$.setVariables({$var$})
+    foreach $node$ in $triplestores$[$triplestoreID$][$index$]:
+        $table$.add(generateID(), $var$, $node$)
+    return $table$
+
+function fetchBindings($triplestoreID$, $index$, $var_1$, $var_2$):
+    $table$ := createBindingsTable()
+    $table$.setVariables({$var_1$, $var_2$})
+    foreach $nodePair$ in $triplestores$[$triplestoreID$][$index$]:
+        $patternID$ := generateID()               
+        $nodes$ = $nodePair$.split($SEPARATOR_{III}$)
+        $table$.add($patternID$, $var_1$, $nodes$[0])
+        $table$.add($patternID$, $var_2$, $nodes$[1])
+    return $table$
+
+function parseNode($n$):
+    if $n \in I$:            
+        return "S" || $SEPARATOR_{I}$ || $n.value$  // IRI
+    elif $n \in L$:
+        return "L" || $SEPARATOR_{I}$ || $n.value$ || $SEPARATOR_{I}$ || $n.datatype$
+    elif $n \in B$:
+        return "B" || $SEPARATOR_{I}$ || $n.value$    // identifier of the blank node
+    return $\bot$
+
+function parseKeyword($n$):
+    if $n \in I$:            
+        return "S" || $SEPARATOR_{I}$ || $n.value$   
+    elif $n \in L$:
+        return "L" || $SEPARATOR_{I}$ || $n.value$ || $SEPARATOR_{I}$ || $n.datatype$
+    elif $n \in B$:
+        return "BLANK"
+    return $\bot$
+
+function generateNode($parsedValue$):
+    $(prefix, \; value, \; datatype)$ := $parsedValue$.split($SEPARATOR_{I}$);
+    if $pre\textrm{\emph{f}}ix$ == "BLANK":
+        return createBlankNode($value$)
+    elif $pre\textrm{\emph{f}}ix$ == "S":
+        return createIRINode($value$)
+    else
+        return createLiteralNode($value$, $datatype$)
+    

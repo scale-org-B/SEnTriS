@@ -1,0 +1,156 @@
+
+// $(K_{MASTER}, \; K_{RND}, \; iv_{DET}, \; keyword_{schema})$ := $\textrm{SSE-TP}.Setup()$
+State:   
+    $K_{MASTER}$ := generateKey() 
+    $K_{RND}$ := generateKey() 
+    $iv_{DET}$ := generateRandomIV()
+    $keyword_{schema}$ := generateRandomString()
+    $iv_{ZERO}$ := generateZeroFilledIV()
+    $encryptedNodes$ := {}
+    $keywordFrequencies$ := {}
+    $derivedKeys$ := {} 
+    
+// $E(T)$ := $\textrm{SSE-TP}.ReInitialize(K_{MASTER}, \; K_{RND}, \; keyword_{schema})$
+function ReInitialize($master$, $rnd$, $iv$, $schema$):  
+    $K_{MASTER}$ := $master$ 
+    $K_{RND}$ := $rnd$
+    $iv_{ZERO}$ := $iv$
+    $keyword_{schema}$ := $schema$
+    $iv_{ZERO}$ := newZeroFilledIV()
+    $encryptedNodes$ := {}
+    $keywordFrequencies$ := {}
+    $derivedKeys$ := {}
+
+// $E(T)$ := $\textrm{SSE-TP}.Encrypt([t_0, \; t_1,  ... , t_n], \; schema)$
+function encrypt($triples$, $schema$):
+    if ($schema$ == true)
+        encryptSchemaTriples($triples$)
+    else
+        encryptTriples($triples$)
+    return encryptContextualData()
+
+function EncryptSchemaTriples($triples$):
+    foreach $t = (s,p,o)$ in $triples$:
+        encryptSchemaNode(parseNode($s$))
+        encryptSchemaNode(parseNode($p$))
+        encryptSchemaNode(parseNode($o$))
+        
+function encryptSchemaNode($node$):
+    $\textrm{\emph{f}}req$ := incrementKeywordFrequency($keyword_{schema}$)
+    $trapdoor$ := E(deriveKey($keyword_{schema}$), $keyword_{schema}$, $\textrm{\emph{f}}req$)
+    $encryptedNodes$[$trapdoor$] := E($K_{RND}$, $node$)
+
+
+// $E(T)$ := $\textrm{SSE-TP}.Decrypt(E(node), \; schema)$
+function decrypt($ct$, $schema$):
+    if ($schema$ == true)
+        return D($K_{RND}$, $ct$)
+    else
+        return decryptNode($ct$)
+
+function decryptContextualData($ct$):
+    return D($K_{RND}$, $ct$)
+    
+function encryptTriples($triples$):
+	foreach $t = (s,p,o)$ in $triples$:
+        $\textrm{\emph{f}}req$ := {}
+        $parsed_s$ := parseNode($s$)
+        $parsed_p$ := parseNode($p$)
+        $parsed_o$ := parseNode($o$)
+        $keyword_s$ := parseKeyword($s$)
+        $keyword_p$ := parseKeyword($p$)
+        $keyword_o$ := parseKeyword($o$)
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_p$, "PO" || $keyword_s$) }
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_o$, "PO" || $keyword_s$) }
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_s$, "SO" || $keyword_p$) }
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_o$, "SO" || $keyword_p$) }
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_s$, "SP" || $keyword_o$) }
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_p$, "SP" || $keyword_o$) }
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_s$, "S" || $keyword_p$ || $keyword_o$) }
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_p$, "P" || $keyword_s$ || $keyword_o$) }
+        $\textrm{\emph{f}}req$ := $\textrm{\emph{f}}req$ :U { encryptNode($parsed_o$, "O" || $keyword_s$ || $keyword_p$) }
+        encryptTriplePattern("SPO" || $keyword_s$ || $keyword_p$ || $keyword_o$, $\textrm{\emph{f}}req$)
+ 
+function encryptTriplePattern($keyword$, $frequencies$): 
+    $i$ := 0
+    foreach $\textrm{\emph{f}}req$ in $frequencies$:
+        $trapdoor$ := E(deriveKey($keyword$), $keyword$, $i$)
+        $encryptedNodes$[$trapdoor$] := E($K_{RND}$, $\textrm{\emph{f}}req$)
+        $i$++
+
+function deriveKey($context$):
+    $key$ := $derivedKeys$[$context$]
+    if $key$ == :bot :
+        $key$ := generateKey($K_{MASTER}$, $context$)
+        $derivedKeys$[$context$] := $key$
+    return $key$
+
+function incrementKeywordFrequency($keyword$):
+    $\textrm{\emph{f}}req$ := $keywordFrequencies$[$keyword$]
+    if $\textrm{\emph{f}}req$ == :bot :
+        $\textrm{\emph{f}}req$ := 1
+        $keywordFrequencies$[$keyword$] := $\textrm{\emph{f}}req$
+    else:
+        $keywordFrequencies$[$keyword$] := $\textrm{\emph{f}}req$ + 1
+    return $\textrm{\emph{f}}req$
+
+// $trapdoor_{n,i}$ := $\textrm{SSE-TP}.Trapdoor(keyword_n, \; i)$
+function generateTrapdoor($keyword$, $i$):
+    return E(deriveKey($keyword$), $keyword$, $i$)
+    
+function generateTrapdoor($keyword$):
+    return E(deriveKey($keyword$), $keyword$, $iv_{ZERO}$)
+	
+function generateTrapdoorAndIncrementIV($keyword$):
+    return E(deriveKey($keyword$), $keyword$, incrementKeywordFrequency($keyword$))
+
+function generateTriplePatternTrapdoors($triples$):
+    $keywordPatternTrapdoors$ := {}
+    foreach $t = (s,p,o)$ in $triples$:
+        $keywords$ := {}
+        $i$ := 0
+        $keyword_s$ = parseKeyword($s$)
+        $keyword_p$ = parseKeyword($p$)
+        $keyword_o$ = parseKeyword($o$)
+        $keyword_t$ = "SPO" || $keyword_s$ || $keyword_p$ || $keyword_o$
+        $keywords$ := $keywords$ :U { "PO" || $keyword_s$ }
+        $keywords$ := $keywords$ :U { "PO" || $keyword_s$ }
+        $keywords$ := $keywords$ :U { "SO" || $keyword_p$ }
+        $keywords$ := $keywords$ :U { "SO" || $keyword_p$ }
+        $keywords$ := $keywords$ :U { "SP" || $keyword_o$ }
+        $keywords$ := $keywords$ :U { "SP" || $keyword_o$ }
+        $keywords$ := $keywords$ :U { "S" || $keyword_p$ || $keyword_o$ }
+        $keywords$ := $keywords$ :U { "P" || $keyword_s$ || $keyword_o$ }
+        $keywords$ := $keywords$ :U { "O" || $keyword_s$ || $keyword_p$ }
+        foreach $keyword$ in $keywords$:
+            $trapdoors$ := $keywordPatternTrapdoors$[keyword]
+            if ($trapdoors$ == :bot):
+                $trapdoors$ := {}
+            $trapdoors$ := $trapdoors$ :U { E(deriveKey($keyword_t$), $keyword_t$, $i$) }
+            $keywordPatternTrapdoors$[$keyword$] := $trapdoors$
+            $i$++
+    return $keywordPatternTrapdoors$
+    
+function setKeywordFrequencies($values$):
+    foreach $keyword$ in $values$:
+        $\textrm{\emph{f}}req$ := $values$[$keyword$]
+        if ($\textrm{\emph{f}}req$ > 0)
+            $keywordFrequencies$[$keyword$] := $\textrm{\emph{f}}req$
+            
+function getSchemaKeyword():
+    return $keyword_{schema}$
+
+function getMasterKey():
+    return $K_{MASTER}$
+
+function getRNDKey():
+    return $K_{RND}$
+
+function getEncryptedNodes():
+    return $encryptedNodes$
+
+function clearNodes():
+    $encryptedNodes$ := {}
+
+function clearFrequencies():
+    $keywordFrequencies$ := {}

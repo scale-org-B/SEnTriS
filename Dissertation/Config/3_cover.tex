@@ -1,0 +1,119 @@
+
+%!TEX root = ../template.tex
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Config/3_cover.tex
+%% NOVA thesis configuration file
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\typeout{NT FILE Config/3_cover.tex}%
+
+%%==================================================================
+%%  THESIS/DISSERTATION COVER DATA
+%%==================================================================
+
+%-------------------------------------------------------------------
+% Thesis/Dissertation title (valid for all languages unless redefined as below)
+% SYNTAX: \nttitle[lang]{title}
+%         You may use "\\" to force line breaks
+%-------------------------------------------------------------------
+\nttitle(main,en){SEnTriQ: A Searchable Encrypted Triplestore Querying Protocol}%
+\nttitle(main,pt){SEnTriQ: Um protocolo de \textit{querying} para Triplestores Encriptadas}%
+
+%-------------------------------------------------------------------
+% Thesis/Dissertation subtitle (valid for all languages unless redefined as below)
+% SYNTAX: \nttitle{title}
+%         You may use "\\" to force line breaks
+%-------------------------------------------------------------------
+\nttitle(sub,en){A practical solution for the development of encrypted searchable semantic data knowledge bases}%
+\nttitle(sub,pt){Uma solução prática para o desenvolvimento de fontes de conhecimento semânticas encriptadas pesquisáveis}
+%         You may use "\\" to force line breaks
+% \/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/
+%    For FCT-NOVA, please open file “9_nova_fct.tex” and uncomment 
+%    the right name for your Department from the given list
+%    otherwiese fill the entries below
+%-------------------------------------------------------------------
+\ntdepartment(pt){Departamento de\\\embrace{Nome do Departamento}}
+\ntdepartment(en){Department of\\\embrace{Name of the Department}}
+
+%-------------------------------------------------------------------
+% DEGREE NAME customization
+% SYNTAX: \ntdegreename(language){degree_name}
+% \/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/
+%    For FCT-NOVA, please open file “9_nova_fct.tex” and uncomment 
+%    the right name(s) for the PhD/MSc program from the given list
+%    otherwiese fill the entries below
+%-------------------------------------------------------------------
+\ntdegreename(pt){\embrace{Nome do Programa de Estudos}}
+\ntdegreename(en){\embrace{PhD Program Name}}
+\ntdegreename(de){\embrace{Name des Studienprogramms}}
+\ntdegreename(es){\embrace{Nombre del Programa de Estudios}}
+\ntdegreename(fr){\embrace{Nom du Programme d'Études}}
+\ntdegreename(it){\embrace{Nome del Programma di Studio}}
+
+%-------------------------------------------------------------------
+% DEGREE SPECIALIZATION customization
+%   If the degree includes a specialization, otherwise comment the 
+%   lines below
+% SYNTAX: \ntspecialization(language){name}
+%-------------------------------------------------------------------
+\ntspecialization(pt){\embrace{Designação da Especialidade}}
+\ntspecialization(en){\embrace{Speciality Name}}
+
+%-------------------------------------------------------------------
+% SPONSORS customization
+%   Some Schools require the work sponsors to be listed in the cover
+% SYNTAX: \ntsponsors(language){names}
+%-------------------------------------------------------------------
+\ntsponsors(pt){\embrace{Fontes de Financiamento}}
+\ntsponsors(en){\embrace{Funding Sponsors}}
+
+%-------------------------------------------------------------------
+% AUTHOR customization
+%    Author gender, full name, abd abbreviated name
+% SYNTAX: \ntauthorname[gender]{full name}{abbreviated name}
+%         Use [f] for female and [m] for male
+%-------------------------------------------------------------------
+\ntauthorname(m){Diogo Henrique Silvestre Matos Cebola}{Diogo Cebola}
+
+%-------------------------------------------------------------------
+% AUTHOR previous degree
+% SYNTAX: \ntauthordegree{degree}
+%-------------------------------------------------------------------
+\ntauthordegree(en){BSc in \embrace{name of previous degree}}
+
+%-------------------------------------------------------------------
+% SUBMISSION DATE
+% SYNTAX: \ntdate{year,month}
+%         \ntdate{year}
+%-------------------------------------------------------------------
+\ntdate{\embrace{year},\embrace{month}}
+
+%-------------------------------------------------------------------
+% ADVISERS LIST
+% Advisers' gender and info (name, position, school)
+% SYNTAX: \ntaddperson{adviser}[role,gender]{Name, Position, School}
+%         For [role] use: [a] for adviser
+%                         [c] for co-adviser
+%         For [gender] use: [f] for female
+%                           [m] for male
+%         You may use "\\" to force line breaks
+% Advisers(s)
+\ntaddperson{adviser}(a,m){Matthias Knorr, Associate Professor, NOVA University Lisbon}
+% Co-advisers(s)
+\ntaddperson{adviser}(c,m){João Leitão, Associate Professor, NOVA University Lisbon}
+\ntaddperson{adviser}(c,m){Henrique Domingos, Associate Professor, NOVA University Lisbon}
+
+%-------------------------------------------------------------------
+% COMMITTEE MEMBERS
+% SYNTAX: \ntaddperson{committee}[role,gender]{Name, Position, School}
+%         For [role] use: [c] for committee chair
+%                         [r] for rapporteurs
+%                         [a] for advisers
+%                         [m] for remaining members
+%                         [g] for guests
+%         For [gender] use: [f] for female
+%                           [m] for male
+%         You may use "\\" to force line breaks
+\ntaddperson{committee}(c,m){João Carlos Gomes Moura Pires, Associate Professor, NOVA University Lisbon}
+\ntaddperson{committee}(r,m){João Paulo Silva Barraca, Associate Professor, Universidade de Aveiro}
+\ntaddperson{committee}(a,m){Jörg Matthias Knorr, Associate Professor, NOVA University Lisbon}

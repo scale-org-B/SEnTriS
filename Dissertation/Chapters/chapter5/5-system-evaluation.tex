@@ -1,0 +1,908 @@
+%%!TEX root = ../../template.tex
+\typeout{NT FILE chapter5}
+
+\chapter{System Evaluation}
+\label{cha:evaluation}
+
+\prependtographicspath{{Figures/}}
+
+In this Chapter we present the experimental evaluation and formal security proofs. We start by analyzing and discussing the \gls{SEnTriQ}'s storage and query evaluation complexity, in Section \ref{ch5:complexity-analysis}. 
+
+In Section \ref{ch5:setup-methodology}, we present the experimental evaluation conducted: we describe the testing environments; explain the experimental evaluation scenarios; and discuss the results obtained. 
+
+In Section \ref{ch5:security-analysis}, we evaluate the security of \gls{SEnTriQ}: we prove the security guaranties of the protocol; and define  security properties. 
+
+Finally, in Section \ref{ch5:final-discussion}, we conclude with an analysis of the security and performance trade-offs between each version of \gls{SEnTriQ}.
+
+\section{Complexity Analysis}
+\label{ch5:complexity-analysis}
+
+In this Section we will be evaluating \gls{SEnTriQ} in terms of space complexity for storage of the encrypted data, and time complexity for query evaluation.
+
+\subsection{Query Evaluation Complexity}
+
+In this Section, we will analyze the time complexity of \gls{SEnTriQ} for \gls{SPARQL} query evaluation. We will do this analysis with and without inference, starting with read queries and then write queries. We will define complexity in terms of query jobs and executions of cryptographic functions.
+
+\subsubsection{SPARQL Query Evaluation Complexity}
+
+Let $V \in \{V1, V2\}$, the full complexity formula for the evaluation of read queries, can be defined as:
+
+\begin{align}
+    \label{equation:query-eval-full}
+    \begin{split}
+        O_v = O_{\text{Prep V}} + O_{\text{Eval V}} 
+    \end{split}
+\end{align}
+
+\paragraph{Query Parsing} Before evaluating $O_{\text{Prep V}}$ and $O_{\text{Eval V}}$ we will analyze the quantity and kind of query jobs generated after parsing a \gls{SPARQL} query.
+
+Let $q_S$, $q_J$, $q_M$, $q_O$, $q_U$, $q_P$, $q_{SO}$, $q_D$, $q_{SL}$ be the number of $job_{\text{SEC\_SEARCH}}$, $job_{\text{JOIN}}$, $job_{\text{MINUS}}$, $job_{\text{OPTIONAL}}$, $job_{\text{UNION}}$, $job_{\text{PROJECT}}$, $job_{\text{SORT}}$, $job_{\text{DISTINCT}}$ and $job_{\text{SLICE}}$ generated uniquely from explicitly defined terms, after parsing a \gls{SPARQL} query $q$. Finally, let $D_{\text{CRYPTO}}$ and $E_{\text{CRYPTO}}$ represent a decryption and encryption function using a CRYPTO algorithm.
+During this initial step, we parse the query and generate the query jobs, to include in the query execution plan. Besides the explicitly defined operations in the query body, for each \gls{BGP} pattern, we construct a randomized pipeline of $job_{JOIN}$. We will specify the count of \gls{BGP} patterns as $q_{\text{bgp}}$. Contrary to Jena, the \gls{SEnTriQ} protocol does not possess a job abstraction that directly maps to their $op_{\text{BGP}}$, instead we interpret it as a series of $job_{\text{SEC\_SEARCH}}$ followed by $(n - 1) * job_{\text{JOIN}}$, where $n$ is the number of $job_{\text{SEC\_SEARCH}}$ (or alternative the number o triple patterns) from a \gls{BGP}. 
+
+During the generation of this pipeline we construct an adjacency matrix to determine the compatibility for join operations, which requires pairwise comparisons between the $job_{\text{SEC\_SEARCH}}$ of the \gls{BGP}. We then do breadth first searches, starting from a randomly selected job, until we find a valid path between all jobs. Complexity wise the matrix generation dominates this part of the query parsing, it is quadratic in the number of the $job_{\text{SEC\_SEARCH}}$ created from \gls{BGP}s, but we are more interested in the number of jobs created, which is $(n - 1)$ new $job_{\text{JOIN}}$.
+
+Consequently, the number of jobs generated during query parsing is:
+
+\begin{align}
+    \label{equation:query-parsing}
+    \begin{split}
+        q_{\text{jobs}} = q_S + q_J + q_{\text{bgp}} * (n - 1) + q_M + q_O+ + q_U + q_P+ q_{SO} + q_D + q_{SL}
+    \end{split}
+\end{align}
+
+\paragraph{Query Preparation V1} During the query preparation step, for each unique \linebreak$job_{\text{SEC\_SEARCH}}$, we generate a trapdoor to retrieve the frequency of its pattern keyword. For each non $\bot$ frequency, we then generate $\overline{\text{f}}$ new trapdoors, where $\overline{\text{f}}$ is the average keyword frequency. As such, we can express the complexity of this phase as:
+
+\begin{align}
+    \label{equation:query-preparation-v1}
+    \begin{split}
+        O_{\text{Prep V1}} &= O \left( q_S * (E_{\text{DET}} + D_{\text{RND}} + \overline{\text{f}} * E_{\text{DET}})\right) \\
+        &= O \left( q_S * (D_{\text{RND}} + E_{\text{DET}} * (\overline{\text{f}} + 1))\right)
+    \end{split}
+\end{align}
+
+\paragraph{Query Preparation V2} Compared to \gls{SEnTriQ} V1, each binding sent to the Proxy component is also masked. Let $mask$ be a masking operation, the complexity of this phase is defined as:
+
+\begin{align}
+    \label{equation:query-preparation-v2}
+    \begin{split}
+        O_{\text{Prep V2}} &= O \left( q_S * (E_{\text{DET}} + D_{\text{RND}} + \overline{\text{f}} * E_{\text{DET}} + \overline{\text{f}} * mask)\right) \\
+        &= O \left( q_S * (D_{\text{RND}} + E_{\text{DET}} * (\overline{\text{f}} + 1) + \overline{\text{f}} * mask)\right)
+    \end{split}
+\end{align}
+
+\paragraph{Query Evaluation Complexity V1}
+
+During the query evaluation phase, the secure worker sequentially executes query jobs that have been dispatched according to the execution plan. No query jobs is executed twice, their result is stored and re-used if required. Let $V$ the set of variables contained in all query jobs from the received query plan $Q_p$. The size of $Q_p$ is equal to $q_{\text{jobs}}$.
+
+After all query jobs are executed, an intermediate query result is generated and returned to the Client. At the Client the bindings are decrypted, and the final query results are generated. The complexity of this phase depends on the complexity of each query job execution and the generation of the final results in the Client.
+
+\begin{align}
+    \label{equation:query-evaluation-v1}
+    \begin{split}
+        O_{\text{Eval V1}} = \sum_{i=1}^{q_{\text{jobs}}} O(J_i) + O_{\text{Res V1}}
+    \end{split}
+\end{align}
+
+As such, we will analyze the complexity of each query job. 
+
+During the execution of a $job_{\text{SEC\_SEARCH}}$ a bindings' table is generated. During this process, the randomized encryption of the bindings is decrypted. 
+
+Let $l_t$, $l_b$, $l_v$, $r_t$, $r_b$ and $r_v$ be the triple patterns, bindings and variables in a \emph{left} and \emph{right} binding tables. When a $job_{\text{JOIN}}$ is executed, we iterate over $l_b$, verify if the bindings are  contained in $r_b$. When a binding is also contained in $r_b$, we check for equality between the left and right triple patterns that have the binding, scoping the equality check to the common variables between the two tables. In case the equality check is positive, we generate a new pattern, whose value is the union of the bindings in both patterns, and save it to the result table.
+
+The distinction between a $job_{\text{JOIN}}$ and a $job_{\text{OPTIONAL}}$ is that during the iteration over $l_b$, if a binding is not contained in $r_b$, we copy the value of all triple patterns from the left table containing that binding, to the result table.
+
+During the execution of a $job_{\text{UNION}}$ we iterate over $l_t$ and $r_t$ and copy all triple patterns to the result table.
+
+When we execute of a $job_{\text{MINUS}}$ we iterate over $l_b$ and verify which bindings are not contained in $r_b$. For all bindings not contained in $r_b$, we copy the values of the triple patterns to the result table.
+
+The execution of the $job_{\text{DISTINCT}}$ consist in checking if a boolean flag is toggled, which changes the data struct where the final results are stored, which are stored in a set instead of a list.
+
+Finally, during a $job_{\text{PROJECT}}$ we simply keep the bindings and patterns referenced by the $v_p$ variables in the projection.
+
+Let $\overline{b}$ be the average number of bindings scoped to a $job_{\text{SEC\_SEARCH}}$ and $D_{CRYPTO}(\cdot)$ be the decryption function using a CRYPTO algorithm, we can re-define the complexity function as:
+
+\begin{align}
+    \label{equation:query-evaluation-v1-jobs}
+    \begin{split}
+        & \quad \quad \quad \quad \quad \quad O_{\text{Eval V1}} = \sum_{i=1}^{q_{\text{jobs}}} O\left(J_i\right) + O_{\text{Res V1}}\;,\\
+        \text{where } J_i =&
+                    \begin{cases}
+                        O\left( \overline{b} * D_{\text{RND}} \right), & \text{if } J_i = job_{\text{SEC\_SEARCH}} \\
+                        O\left(|l_t| * |r_t| * |l_v \cup r_v|\right), & \text{if } J_i \in \{job_{\text{JOIN}}, job_{\text{OPTIONAL}}, job_{\text{MINUS}}\} \\
+                        O\left(|l_t| * |l_v| + |r_t| * |r_v|\right), & \text{if } J_i = job_{\text{UNION}} \\
+                        O\left(|v_p|\right), & \text{if } J_i = job_{\text{PROJECT}} \\
+                        O\left(1\right), & \text{if } J_i = job_{\text{DISTINCT}}
+                    \end{cases}
+    \end{split}
+\end{align}
+
+To define $O_{Res}$, lets analyze the generation of query results at the Client. We have to consider the four possible types of \gls{SPARQL} query types SELECT, DESCRIBE, ASK and CONSTRUCT. 
+
+Let $R_b$ and $R_v$ be the bindings and vars in the intermediate results. For ASK queries, the Client simply checks if the result is not empty. For DESCRIBE queries, it deobfuscates the variables in $R_v$, iterates over $R_b$ and constructs a frequency table. For SELECT queries, the Client deobfuscates the variables in $R_v$, decrypts each binding in $R_b$ and applies sorting and slicing modifiers, if required. For CONSTRUCT queries, after the deobfuscation of variables, decryption of bindings and application of modifiers, a new \gls{RDF} graph is created by matching every decrypted binding in $R_b$, against the triple patterns provided in the construct template $C_t$.
+
+Let SORT and SLICE be boolean flags, which dictate if sorting and slice modifiers should be applied to the final results (1 if yes, 0 otherwise). Additionally, let $s_o$ and $s_l$ be the \emph{offset} and \emph{length} parameters of the slice modifier. We can define  $O_{\text{RES}}$ as:
+
+\begin{align}
+    \label{equation:query-evaluation-v1-res}
+    \begin{split}
+        O_{\text{Res V1}} &= O( \max(O_{\text{ASK}}, O_{\text{DESCRIBE}}, O_{\text{SELECT}}, O_{\text{CONSTRUCT}}) ) \\
+        &= O( \max(O(1), O(|R_b|*|R_v|), O(|R_b|*D_{\text{DET}} + \text{SORT}*(|R_b|* \log(|R_b|)) \\
+        &+ \text{SLICE}*(s_o + s_l) ) , O(O_{\text{SELECT}} + |C_t| * |R_b|)) ) \\
+        &= O( \max(O(1), O(|R_b|*|R_v|), O(|R_b|*D_{\text{DET}}) , O(|R_b|*D_{\text{DET}} + |C_t| * |R_b|)) ) \\
+        &= O( \max(O(1), O(|R_b|*|R_v|), O(|R_b|*D_{\text{DET}})) ) \\
+        &= O( |R_b|*D_{\text{DET}} )
+    \end{split}
+\end{align}
+
+Consequently, the complete complexity definition for $O_{\text{Eval V1}}$ is:
+
+\begin{align}
+    \label{equation:query-evaluation-v1-final}
+    \begin{split}
+        & \quad \quad \quad \quad \quad \quad O_{\text{Eval V1}} = \sum_{i=1}^{q_{\text{jobs}}} O\left(J_i\right) + O\left( |R_b|*D_{\text{DET}} \right)\;,\\
+        \text{where } J_i =&
+                    \begin{cases}
+                        O\left( \overline{b} * D_{\text{RND}} \right), & \text{if } J_i = job_{\text{SEC\_SEARCH}} \\
+                        O\left(|l_t| * |r_t| * |l_v \cup r_v|\right), & \text{if } J_i \in \{job_{\text{JOIN}}, job_{\text{OPTIONAL}}, job_{\text{MINUS}}\} \\
+                        O\left(|l_t| * |l_v| + |r_t| * |r_v|\right), & \text{if } J_i = job_{\text{UNION}} \\
+                        O\left(|v_p|\right), & \text{if } J_i = job_{\text{PROJECT}} \\
+                        O\left(1\right), & \text{if } J_i = job_{\text{DISTINCT}}
+                    \end{cases}
+    \end{split}
+\end{align}
+
+\paragraph{Query Evaluation Complexity V2} In \gls{SEnTriQ} V2, there is an additional communication round during the generation of the final result. The multiplicative blinding of the equality tags is reverted, and these are used to fetch the final bindings, which are then decrypted and used to compute the final query results.
+
+Let $mask^{-1}$ represent a function that reverts multiplicative blinding, $O_{\text{Eval V2}}$ is defined as:
+
+\begin{align}
+    \label{equation:query-evaluation-v2-final}
+    \begin{split}
+        & \quad \quad \quad \quad \quad \quad O_{\text{Eval V2}} = \sum_{i=1}^{q_{\text{jobs}}} O\left(J_i\right) + O\left( |R_b|* ( mask^{-1} + D_{\text{RND}}) \right)\;,\\
+        \text{where } J_i =&
+                    \begin{cases}
+                        O\left( \overline{b} * D_{\text{DGK}} \right), & \text{if } J_i = job_{\text{SEC\_SEARCH}} \\
+                        O\left(|l_t| * |r_t| * |l_v \cup r_v|\right), & \text{if } J_i \in \{job_{\text{JOIN}}, job_{\text{OPTIONAL}}, job_{\text{MINUS}}\} \\
+                        O\left(|l_t| * |l_v| + |r_t| * |r_v|\right), & \text{if } J_i = job_{\text{UNION}} \\
+                        O\left(|v_p|\right), & \text{if } J_i = job_{\text{PROJECT}} \\
+                        O\left(1\right), & \text{if } J_i = job_{\text{DISTINCT}}
+                    \end{cases}
+    \end{split}
+\end{align}
+
+\paragraph{Discussion} From the complexity analysis, we can conclude that the number of query jobs scales linearly with the contents of the queries. Furthermore, we can also observe that the complexity of the query preparation phase scales linearly with the number of search jobs and the frequency of the keywords in searches.
+
+Regarding the query evaluation phase, we can observe that the complexity of the binary query jobs is quadratic. However, if we consider that the major complexity factor, during query evaluation, continues to be the execution of cryptographic operations, and that the number of bindings returned to the Client is smaller than the ones used to construct the binding tables, we can argue that it scales linearly to the latter volume of bindings and to the number of search jobs.  
+
+\subsubsection{Inference Complexity Cost}
+
+When we introduce inference capabilities to the query evaluation protocol, we automatically introduce extra complexity from: 1) retrieval of the ontology; 2) query rewriting, which will also affect the total number of query jobs, $q_{\text{jobs}}$.
+
+\paragraph{Query Preparation Complexity} The complexity for the retrieval of the ontology depends on the size of the \emph{Tbox}. Let $f_{\text{TBox}}$ be the frequency of the keyword used to generate trapdoors that reference \emph{Tbox} nodes. The new complexity for the $O_{\text{Prep V}}$, will be:
+
+\begin{align}
+    \label{equation:query-prep-inference}
+    \begin{split}
+        O_{\text{Prep w/ Inf V}} &= E_{\text{DET}} + D_{\text{RND}} + f_{\text{TBox}} * (E_{\text{DET}} + D_{\text{RND}}) + O_{\text{Prep V}} \\
+        &= (E_{\text{DET}} + D_{\text{RND}}) * (f_{\text{TBox}} + 1) + O_{\text{Prep V}}
+    \end{split} 
+\end{align}
+
+\paragraph{Query rewriting} To understand how $q_{\text{jobs}}$ varies, we first need to analyze the time complexity for the query rewriting algorithm. It depends heavily on two main factors: the \emph{ontology structure} and the \emph{query content}.
+
+\begin{itemize}
+    \item \textbf{Ontology Structure:} The depth and breadth of class and property hierarchies, presence of transitive and inverse properties, and defined class restrictions.
+    \item \textbf{Query Content:} The number and type of triple patterns present in the query, and how these relate to the ontology.
+\end{itemize}
+
+As it was explained in Section \ref{ch3:query-rewriting}, we use an algorithm that recursively expands the triple patterns present in a \gls{SPARQL} query, up to a parametrized depth.
+
+The complexity of this algorithm is directly related to the various different ways we can expand a query term, based on the ontology's structure, at each expansion step. We denominate this as the \emph{branching factor}. When parsing a class $c$, the rewriting algorithm will consider all subclasses, equivalent classes, intersection operands, and class restrictions related to $c$. Similarly, for a property $p$, expansions will account for subproperties, equivalent properties, inverse and symmetric properties, and any applicable transitive closures.
+
+More formally, given class $c$, let $SC(c)$, $EC(c)$, $IC(c)$ be, respectively, the number of its direct subclasses, equivalent classes, and classes for which $c$ appears as an intersection operand. Let $INT(c)$ be the measure of how many operands are involved in the intersection definitions including $c$, and $R(c)$ be the count of restrictions imposed on $c$. 
+
+Given a property $p$, let $SP(p)$, $EP(p)$ and $INV(p)$, be, respectively, the count of its direct subproperties, equivalent and inverse properties. $SYM(p)$ and $TRANS(p)$ are boolean flags that indicate whether $p$ is symmetric and transitive (1 if yes, 0 otherwise).
+
+Furthermore, let $n$ be the number of triple patterns present in the query, $E$ be the parameter that configures the maximum expansion depth (how many rounds of expansion are allowed for a property $p$ or class $c$) and $T$ be the parameter that configures the maximum transitivity depth (a process that requires nested loops).  
+
+With these values, we can specify the branching factors for both the class expansion $B_c$, and the property expansion $B_p$:
+
+\begin{align}
+    \label{equation:branching-factors}
+    \begin{split}
+        B_c &= SC(c) + EC(c) + IC(c) + INT(c) + R(c) \\
+        B_p &= SP(p) + EP(p) + SYM(p) + INV(p) + TRANS(p) * T^2 
+    \end{split}
+\end{align}
+
+Since there is a maximum depth of expansion, the total complexity for expanding class-related patterns can be defined as $O\left( B_c^E \right)$, and for property-related patterns\footnote{We informally separate $T^2$ from $B_p$ to highlight the quadratic component.} as $O \left( (B_p + T^2)^E) \right)$. The overall time complexity can be defined as:
+
+\begin{align}
+    \label{equation:query-rewriting-complexity}
+    \begin{split}
+        O\left( n * \max \left( B_c^E,\ (B_p + T^2)^E \right) \right) 
+    \end{split}
+\end{align}
+
+
+The asymptotic complexity of the query rewriting algorithm is exponential in terms of maximum expansion depth $E$ and quadratic in terms of transitivity depth $T$.
+
+\paragraph{Increase in Query Jobs} With the complexity for the query rewriting algorithm defined, can analyze how $q_{\text{jobs}}$ grows by seeing, for each kind of pattern expansion, how many new jobs are created. In Table \ref{cha5:table:inference-branching-jobs}, we show the number of jobs created:
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|l|}
+    \hline
+    Expansion Kind & New Jobs \\
+    \hline
+    $SC(c)$          & $1 job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}}$ \\
+    \hline
+    $EC(c)$          & $1 job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}}$ \\
+    \hline
+    $IC(c)$          & 1 $job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}} + 1 job_{\text{JOIN}}$ \\
+    \hline
+    $INT(c)$         & $1 job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}}$ \\
+    \hline
+    $R(c)$           & $1 job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}} + 1 job_{\text{MINUS}}$ \\
+    \hline
+    $SP(p)$          & $1 job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}}$ \\
+    \hline
+    $EP(p)$          & $1 job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}}$ \\
+    \hline
+    $SYM(p)$         & $1 job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}}$ \\
+    \hline
+    $INV(p)$         & $1 job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}}$ \\
+    \hline
+    $TRANS(p) * T^2$ & $(1job_{\text{SEC\_SEARCH}} + 1 job_{\text{UNION}} + 1 job_{\text{JOIN}}) * T^2$\\
+    \hline
+    \end{tabular}
+    \caption{Jobs created during pattern expansion}
+    \label{cha5:table:inference-branching-jobs}
+\end{table}
+
+Given the number of jobs created by expansion kind, we can re-define the branching factor definitions:
+
+\begin{align}
+    \label{equation:branching-factors-updated}
+    \begin{split}
+        B^{\text{Inf}}_c &= \big( SC(c) + EC(c) + INT(c) + IC(c) + R(c) \big) * \left( job_{\text{SEC\_SEARCH}} + job_{\text{UNION}} \right) \\
+        &\phantom{=} + job_{\text{JOIN}} * IC(c) + job_{\text{MINUS}} * R(c) \\
+        B^{\text{Inf}}_p &= \big( SP(p) + EP(p) + SYM(p) + INV(p) \big) * \left( job_{\text{SEC\_SEARCH}} + job_{\text{UNION}} \right) \\
+        &\phantom{=} + \left( job_{\text{SEC\_SEARCH}} + job_{\text{UNION}} + job_{\text{JOIN}} \right) * TRANS(p) * T^2
+    \end{split}
+\end{align}
+
+\pagebreak
+
+Finally, with the branching factor specified in terms of query jobs, we can define the new number of query jobs $q_{\text{jobs w/ Inf}}$ as:
+
+\begin{align}
+    \label{equation:query-jobs-growth}
+    \begin{split}
+        q_{\text{jobs w/ Inf}} &= q_{\text{jobs}} + n * ((B^{\text{Inf}}_c)^E + (B^{\text{Inf}}_p)^E)
+    \end{split}
+\end{align}
+
+\subsubsection{SPARQL UPDATE Query Evaluation Complexity}
+
+\gls{SPARQL} UPDATE queries in \gls{SEnTriQ}, can have six variants: LOAD, CLEAR, INSERT DATA, DELETE DATA, INSERT/DELETE WHERE and DELETE WHERE. When an update query contains a WHERE clause, we will first conduct a normal \gls{SPARQL} query, without inference, and retrieve the corresponding bindings. These results will be used to generate the triples to upload or delete. Additionally, for each batch of uploads and deletions, we will have to search for term frequencies. 
+
+Consequently, we can decompose the complexity of these queries into a \emph{search} component, $O^{\text{Search}}$, which reuses the complexity of regular \gls{SPARQL} queries, and a \emph{write} component, $O^{\text{Write}}$, which captures the additional cost associated with modifying the triplestore contents: searching for keyword frequencies, regenerating pattern trapdoors, encrypting new data and committing changes.
+
+Intuitively, the number of triples to be uploaded, or deleted, and the indexing scheme (number of trapdoors and pattern keywords per triple) control the \textit{write} component's cost.
+
+Let $V \in \{\text{V1}, \text{V2}\}$, we will define the complexity of evaluating a \gls{SPARQL} UPDATE query as:
+
+\begin{align}
+    \label{equation:sparql-update-complexity-general}
+    \begin{split}
+        O^{\text{UPDATE}}_V &= O^{\text{Search}}_V + O^{\text{Write}}_V
+    \end{split}
+\end{align}
+
+
+\paragraph{Search Component Complexity}
+
+For any UPDATE query that includes a \textit{WHERE} clause, the evaluation of that clause is equivalent to a \textit{SELECT} query over the same pattern. So the complexity of the \emph{search} component will be:
+
+\begin{align}
+    \label{equation:update-where-select}
+    \begin{split}
+        O^{\text{Search}}_V
+        &= O_{\text{Prep V}} + O_{\text{Eval V}} \\
+        &= O_{\text{Prep V}} + \sum_{i=1}^{q_{\text{jobs}}} O(J_i) + O_{\text{SELECT}}
+    \end{split}
+\end{align}
+
+\paragraph{Write Component Complexity}
+
+The remaining cost of an UPDATE query will be determined by the number of insertions and deletions. Let $T_{\text{ins}}$ and $T_{\text{del}}$ be, respectively, the number of \emph{Abox} triples inserted and deleted by an UPDATE query. 
+
+In \gls{SEnTriQ}, to avoid duplication of terms, an insertion of triples is always preceded by a deletion of the same triples, so every insertion implicitly includes a delete step for $T_{\text{ins}}$ triples. As such, the complexity formula for the \emph{write} component will be:
+
+\begin{align}
+    \label{equation:update-write-componenet}
+    \begin{split}
+        O^{\text{Write}}_V
+        &= O^{\text{Deletions}}_V + O^{\text{Insertions}}_V
+    \end{split}
+\end{align}
+
+\paragraph{Deletions Complexity (\emph{ABox} Triples)}
+
+In \gls{SEnTriQ} V1, for each triple to be deleted, we compute the trapdoors associated to its keyword frequencies, 9 in total. We search the triplestore for matches against these trapdoors. For each valid result, we decrypt the keyword frequency value, and generate the associated trapdoor. All trapdoors are then committed for deletion, in the triplestore. Upon an update request, the deletions are finalized.
+
+In \gls{SEnTriQ} V2, valid results of the search operation, yield the term frequency which is used to compute trapdoors referencing equality tags. As such, we require a second search, to retrieve the equality tags, which reference the encrypted keywords. All trapdoors and equality tags are then committed for deletion, in the triplestore. Upon an update request, the deletions are finalized.
+
+Let $D_{\text{CRYPTO}}$ and $E_{\text{CRYPTO}}$ represent a decryption and encryption function using a CRYPTO algorithm. Let $\overline{t_{\text{del}}} \leq 9 * T_{\text{del}}$ be the average count of valid results returned from the first search operation. The complexity cost for deletions, in \gls{SEnTriQ} V1 is:
+
+
+\begin{align}
+    \label{equation:update-delete-v1-complexity}
+    \begin{split}
+        O^{\text{Delete}}_{V1} &=
+        O\Big(
+            T_{\text{del}} * 9 * E_{\text{DET}}
+            + \overline{t_{\text{del}}} * \big(D_{\text{RND}} +  E_{\text{DET}}\big)             
+            + 2 * \overline{t_{\text{del}}}
+        \Big) \\
+        &= O\Big(
+            T_{\text{del}} * 9 * E_{\text{DET}}
+            + T_{\text{del}} * 9 * (D_{\text{RND}} +  E_{\text{DET}})             
+            + 2 * T_{\text{del}} * 9
+        \Big) \\
+        &= O\Big(
+            T_{\text{del}} * 9 * \big( 2 * E_{\text{DET}} + D_{\text{RND}} +  2 \big)\Big) \\
+        &= O\Big(T_{\text{del}} * \big(E_{\text{DET}} + E_{\text{DET}}\big)\Big) \\
+    \end{split}
+\end{align}
+
+Let $\overline{eq_{\text{del}}} \leq \overline{t_{\text{del}}} \leq 9 * T_{\text{del}}$ be the average count of valid results returned from the second search operation. The complexity cost for deletions, in \gls{SEnTriQ} V2 is:
+
+\begin{align}
+    \label{equation:update-delete-v2-complexity}
+    \begin{split}
+        O^{\text{Delete}}_{V2} &=
+        O\Big(
+            T_{\text{del}} * 9 * E_{\text{DET}}
+            + \overline{t_{\text{del}}} * \big(D_{\text{RND}} +  E_{\text{DET}}\big)             
+            + 2 * \overline{t_{\text{del}}} + \overline{eq_{\text{del}}}
+        \Big) \\
+        &= O\Big(
+            T_{\text{del}} * 9 * E_{\text{DET}}
+            + T_{\text{del}} * 9 * (D_{\text{RND}} +  E_{\text{DET}})             
+            + 3 * T_{\text{del}} * 9
+        \Big) \\
+        &= O\Big(
+            T_{\text{del}} * 9 * \big( 2 * E_{\text{DET}} + D_{\text{RND}} +  3 \big)\Big) \\
+        &= O\Big(T_{\text{del}} * \big(E_{\text{DET}} + E_{\text{DET}}\big)\Big) \\
+    \end{split}
+\end{align}
+
+\paragraph{Insertions Complexity (\emph{Abox} Triples)}
+
+The insertion complexity is influenced by the number of new \emph{Abox} triples to insert, which we will denote $T_{\text{ins}}$. Before each insertion, we will first try to delete every new triple from the triplestore, to avoid duplicates. This preliminary step has the cost of $O^{\text{Delete}}_V$ where $T_{\text{del}} = T_{\text{ins}}$.
+
+In \gls{SEnTriQ} V1, for each \emph{Abox} triple to be uploaded, we search the triplestore for its keywords' frequencies, 6 in total. In case of a positive response, the frequency values are decrypted and the encryption protocol state is updated. Each triple generates 9 trapdoors, one per keyword
+combination, and their respective encrypted node. We also compute the trapdoors pointing to the encrypted frequencies of the triple constituents. Lastly, for each keyword, we generate a trapdoor referencing their encrypted frequencies. All trapdoors and encrypted nodes are then committed in the triplestore. Upon an update request, the insertions are finalized.
+
+In \gls{SEnTriQ} V2, similarly, we start by searching for keyword frequencies. Additionally, we search for existing equality tags, decrypt positive results, and update the encryption protocol state with both keyword frequency and equality tag values. During encryption, each triple generates 9 trapdoors, one per keyword combination, their respective encrypted node and the node's equality tag. Furthermore, we compute the trapdoors pointing to the
+encrypted frequencies of the triple constituents. Finally, for each keyword we generate a trapdoor referencing their encrypted frequencies, and for each node, we generate a trapdoor pointing to its encrypted equality tag. All trapdoors, encrypted equality tags and encrypted nodes are then committed in the triplestore. Upon an update request, the insertions are finalized.
+
+Let $D_{\text{CRYPTO}}$ and $E_{\text{CRYPTO}}$ represent a decryption and encryption function using a CRYPTO algorithm. Let $K_{\text{ins}}$ be the unique number of keywords from the triples to be uploaded and let $\overline{t_{\text{ins}}} \leq 6 * T_{\text{ins}}$ be the average count of valid results returned from the first search operation. The complexity cost for insertions, without deletions, in \gls{SEnTriQ} V1 is:
+
+\begin{align}
+    \label{equation:update-insert-v1-layout}
+    \begin{split}
+        O^{\text{Insert}}_{V1 (ABox)} &= O^{\text{Delete}}_{V1 (T_{\text{ins}})} +
+        O\Big(
+            T_{\text{ins}} * 6 * E_{\text{DET}} + \overline{t_{\text{ins}}} * D_{\text{RND}} \\% Set Keyword Frequencies 
+            &\;\;\;\;\;\;\;\;\;+ T_{\text{ins}} * \big( 9 * (2 * E_{\text{DET}} + E_{\text{RND}}) + 9 * (E_{\text{DET}} + E_{\text{RND}})\big) \\ % Triple Encryption
+            &\;\;\;\;\;\;\;\;\;+ K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) % Contextual Information Encryption
+            + 2 * 9 * T_{\text{ins}} + K_{\text{ins}} % Insertions
+        \Big) \\
+        &= O^{\text{Delete}}_{V1 (T_{\text{ins}})} +
+        O\Big(
+            T_{\text{ins}} * 6 * \big(E_{\text{DET}} + D_{\text{RND}} \big) 
+            + T_{\text{ins}} * \big( 9 * (3 * E_{\text{DET}} + 2 * E_{\text{RND}})\big) \\
+            &\;\;\;\;\;\;\;\;\;+ K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) +  18 * T_{\text{ins}} + K_{\text{ins}} 
+        \Big) \\
+        &= O^{\text{Delete}}_{V1 (T_{\text{ins}})} +
+        O\Big(
+            T_{\text{ins}} * \big( 6 * E_{\text{DET}} + 6 * D_{\text{RND}} + 27 * E_{\text{DET}} + 18 * E_{\text{RND}} \big) \\ 
+        &\;\;\;\;\;\;\;\;\; + K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big)
+        \Big) \\
+        &= O^{\text{Delete}}_{V1 (T_{\text{ins}})} +
+        O\Big(
+            T_{\text{ins}} * \big( 33 * E_{\text{DET}} + 18 * E_{\text{RND}} + 6 + D_{\text{RND}} \big) 
+            + K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big)
+        \Big) \\
+        &=  O^{\text{Delete}}_{V1 (T_{\text{ins}})} +
+        O\Big(
+            T_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} + D_{\text{RND}}\big) + K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big)  
+        \Big) \\
+    \end{split}
+\end{align}
+
+Let $N_{\text{ins}}$ be the unique number of nodes to be uploaded and let $\overline{eq_{\text{ins}}} \leq N_{\text{ins}}$ be the average count of valid results returned from the second search operation. The complexity cost for insertions, in \gls{SEnTriQ} V2 is:
+
+\begin{align}
+    \label{equation:update-insert-v2-layout}
+    \begin{split}
+        O^{\text{Insert}}_{V2 (ABox)} &= O^{\text{Delete}}_{V2 (T_{\text{ins}})} +
+        O\Big(
+            T_{\text{ins}} * 6 * E_{\text{DET}} + \overline{t_{\text{ins}}} * D_{\text{RND}} % Set Keyword Frequencies 
+            + N_{\text{ins}} * E_{\text{DET}} + \overline{eq_{\text{ins}}} * D_{\text{DGK}} \\ % Set Equality Tags Frequencies 
+            &\;\;\;\;\;\;\;\;\; + T_{\text{ins}} * \big( 9 * (E_{\text{DET}} + E_{\text{RND}} + E_{\text{DGK}}) + 9 * (E_{\text{DET}} + E_{\text{RND}})\big) \\ % Triple Encryption
+            &\;\;\;\;\;\;\;\;\; + K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) + N_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) % Contextual Information Encryption
+            + 3 * 9 * T_{\text{ins}} + K_{\text{ins}} + N_{\text{ins}} % Insertions
+        \Big) \\
+        &= O^{\text{Delete}}_{V2 (T_{\text{ins}})} + 
+        O\Big(
+            T_{\text{ins}} * 6 * \big(  E_{\text{DET}} + D_{\text{RND}} \big)
+            + N_{\text{ins}} * \big( E_{\text{DET}} + D_{\text{DGK}} \big) \\ 
+            &\;\;\;\;\;\;\;\;\; + T_{\text{ins}} * \big( 9 * ( 2 * E_{\text{DET}} + 2 * E_{\text{RND}} + E_{\text{DGK}}) \big) \\ 
+            &\;\;\;\;\;\;\;\;\; + K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) + N_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) 
+            + 27 * T_{\text{ins}} + K_{\text{ins}} + N_{\text{ins}} 
+        \Big) \\
+        &= O^{\text{Delete}}_{V2 (T_{\text{ins}})} + 
+        O\Big(
+            N_{\text{ins}} * \big( 2 * E_{\text{DET}} + D_{\text{DGK}} + E_{\text{RND}} \big) + K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) \\ 
+            &\;\;\;\;\;\;\;\;\; + T_{\text{ins}} * \big( 6 * E_{\text{DET}} + 6 * D_{\text{RND}} + 18 * E_{\text{DET}} + 18 * E_{\text{RND}} + 9 * E_{\text{DGK}} \big)
+        \Big) \\     
+        &= O^{\text{Delete}}_{V2 (T_{\text{ins}})} + 
+        O\Big(
+            N_{\text{ins}} * \big( 2 * E_{\text{DET}} + D_{\text{DGK}} + E_{\text{RND}} \big) + K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) \\ 
+            &\;\;\;\;\;\;\;\;\; + T_{\text{ins}} * \big( 27 * E_{\text{DET}} + 6 * D_{\text{RND}} + 18 * E_{\text{RND}} + 9 * E_{\text{DGK}} \big)
+        \Big) \\   
+        &= O^{\text{Delete}}_{V2 (T_{\text{ins}})} + 
+        O\Big(
+            N_{\text{ins}} * \big( E_{\text{DET}} + D_{\text{DGK}} + E_{\text{RND}} \big) + K_{\text{ins}} * \big( E_{\text{DET}} + E_{\text{RND}} \big) \\ 
+            &\;\;\;\;\;\;\;\;\; + T_{\text{ins}} * \big( E_{\text{DET}} + D_{\text{RND}} + E_{\text{RND}} + E_{\text{DGK}} \big)
+        \Big) \\ 
+    \end{split}
+\end{align}
+
+\paragraph{Insertions Complexity (\emph{TBox} Triples)}
+
+The insertion complexity for \emph{TBox} triples is equal for both protocols. 
+
+We start by searching for the keyword frequency of the \emph{TBox} set. In case of a valid response, we decrypt the frequency, and generate the respective trapdoors. All trapdoors are committed for deletion in the triplestore. Upon an update request, the deletions are finalized.
+
+For each \emph{TBox} triple to be uploaded, we generate 3 trapdoors referencing, respectively, the triple's subject, predicate and object. Each node is also encrypted. The trapdoors and encrypted nodes are committed to the triplestore. Upon an update request, the insertions are finalized. 
+
+Let $D_{\text{CRYPTO}}$ and $E_{\text{CRYPTO}}$ represent a decryption and encryption function using a CRYPTO algorithm. Let $T_{\text{ins}}$ be the unique number of triples to be uploaded and let $\overline{f}$ be the average frequency value of a triplestore's \emph{Tbox}. The complexity cost can be defined as:
+
+\begin{align}
+    \label{equation:update-insert-tbox}
+    \begin{split}
+        O^{\text{Insert}}_{V (TBox)} &=
+        O\Big(
+            E_{\text{DET}} + D_{\text{RND}} + \overline{f} * E_{\text{DET}}
+            + T_{\text{ins}} * 3 * \big( E_{\text{DET}} + D_{\text{RND}} \big)
+            + \overline{f} + 3 * T_{\text{ins}}           
+        \Big) \\
+        &=
+        O\Big(
+            E_{\text{DET}} + D_{\text{RND}} + \overline{f} * E_{\text{DET}}
+            + T_{\text{ins}} * \big( E_{\text{DET}} + D_{\text{RND}} \big)          
+        \Big) \\
+    \end{split}
+\end{align}
+
+\paragraph{Complexity of Uploads (LOAD) and Triplestore Deletions (CLEAR)}
+
+The LOAD and CLEAR query variants are implemented with dedicated operations.
+
+Informally, the complexity of a LOAD query, for \emph{ABox} triples, is equivalent as that of an INSERT DATA query: we generate an INSERT DATA query, where we specify all \emph{ABox} triples to be uploaded to the newly created triplestore. The insertion of \emph{TBox} data is only possible via a LOAD operation, and its complexity is defined in Equation \ref{equation:update-insert-tbox}.
+
+The complexity of a CLEAR query is linear with the size of the triplestore. We scan all the keys of the target triplestore and delete them. Consequently, we can define it as $O(\text{Tbox} + \text{ABox})$. 
+
+\paragraph{SPARQL UPDATE Complexity Summary}
+
+In Table \ref{tbl:update-complexity-summary}, we summarize  the complexity of the various variants of \gls{SPARQL} UPDATE queries using the complexity formulas previously defined.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|c|c|}
+    \hline
+        \textbf{Query Variant} &
+        \textbf{Read Component} &
+        \textbf{Write Component} \\
+    \hline
+        INSERT\_DATA / LOAD (\emph{Abox}) &
+        $O(1)$ &
+        $O^{\text{Insert}}_{V (ABox)}$ \\
+    \hline
+        LOAD (\emph{Tbox}) &
+        $O(1)$ &
+        $O^{\text{Insert}}_{V (TBox)}$ \\
+    \hline
+        DELETE\_DATA &
+        $O(1)$ &
+        $O^{\text{Delete}}_{V(T_{\text{del}})}$ \\
+    \hline
+        CLEAR &
+        $O(1)$ &
+        $O(\text{Tbox} + \text{ABox})$ \\
+    \hline
+        DELETE\_WHERE &
+        $O_{\text{Prep V}} + \sum_{i=1}^{q_{\text{jobs}}} O(J_i) + O_{\text{SELECT}}$ &
+        $O^{\text{Delete}}_{V(T_{\text{del}})}$ \\
+    \hline
+        INSERT/DELETE WHERE &
+        $O_{\text{Prep V}} + \sum_{i=1}^{q_{\text{jobs}}} O(J_i) + O_{\text{SELECT}}$ &
+        $O^{\text{Delete}}_{V(T_{\text{del}})} + O^{\text{Insert}}_{V (ABox)}$ \\
+    \hline
+    \end{tabular}
+    \caption{\gls{SPARQL} UPDATE query evaluation complexity in \gls{SEnTriQ}.}
+    \label{tbl:update-complexity-summary}
+\end{table}
+
+Overall, we can conclude that the complexity of evaluating \gls{SPARQL} UPDATE queries in \gls{SEnTriQ} is mainly influenced by the cryptographic operations, which scale linearly to the number of triples to upload or delete. Naturally, the presence of a WHERE clause will increase the evaluation cost.
+
+The delete-before-insertions strategy, to avoid duplication, does not change the asymptotic complexity class of insertions, but it does add a constant extra cost factor.
+
+In \gls{SEnTriQ} V2, the additional there is always an extra communication round in deletions and insertions, making write operations more expensive than in V1, even though both versions remain linear.
+
+
+\subsection{Storage Complexity}
+
+When evaluating the storage complexity of \gls{SEnTriQ}, we need to take into consideration that two different types of encryption operations are done, which generate ciphertexts with different sizes. The size of a ciphertext generated with the XChaCha20-Poly1305 algorithm, depends on the size of the plaintext (plus a constant 16 bytes tag), whereas the size of the ciphertexts generated with the \gls{DGK} cryptosystem depend on the size of the modulus $n$ (usually with 1024 or 2048 bits).
+
+\paragraph{SEnTriQ V1 (\emph{Abox})} For every triple parsed, we generate 9 trapdoors (one per keyword combination) and their respective encrypted node. We also generate the trapdoors pointing to the encrypted frequencies of the triple constituents. For each keyword we generate a trapdoor referencing their encrypted frequencies. 
+
+\paragraph{SEnTriQ V2 (\emph{Abox})} For every triple parsed, we generate 9 trapdoors (one per keyword combination), their respective encrypted node and the nodes' equality tag, which is also encrypted and stored twice. Furthermore, we generate the trapdoors pointing to the encrypted frequencies of the triple constituents. Finally, for each keyword we generate a trapdoor referencing their encrypted frequencies, and for each node we generate a trapdoor pointing to its encrypted equality tag.
+
+\paragraph{SEnTriQ V1 \& V2 (\emph{Tbox})} For every triple, we generate 3 trapdoors referencing each of its nodes, which are also encrypted.
+
+Let $T_a$, $K_a$ and $N_a$ be, respectively, the triples, keywords and nodes of a dataset's \emph{Abox}. Let $T_t$, $K_t$ and $N_t$ be, respectively, the triples, keywords and nodes of the same dataset's \emph{Tbox}. In Table \ref{tbl:storage-complexity:count} we summarize the count of encryption functions executed during an upload (considering no deletions).
+
+%Space complexity in terms of RDF terms
+
+\begin{table}[!ht]
+    \centering
+    \begin{tabular}{|l|l|l|l|}
+    \hline
+         \textbf{Version} & \textbf{Deterministic} & \textbf{Probabilistic} & \textbf{DGK} \\ \hline
+        V1 & $27T_a + K_a + 3T_t$ & $18T_a + Ka + 3T_t$ & 0 \\ \hline
+        V2 & $18T_a + K_a + N_a + 3T_t$ & $18T_a + K_a + N_a + 3T_t$ & $18T_a$ \\ \hline
+    \end{tabular}
+    \caption{Count of encryption operations.}
+    \label{tbl:storage-complexity:count}
+\end{table}
+
+Now, let $\overline{S}$ be the average size of a ciphertext generated with the XChaCha20-Poly1305 and $\overline{N}$ the size of a ciphertext generated with the \gls{DGK} cryptosystem. In Table \ref{tbl:storage-complexity:formulas} we show the storage complexity for each of the \gls{SEnTriQ} versions.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|l|l|}
+    \hline
+        \textbf{Version} & \textbf{Storage Formula} & \textbf{Asymptotic Storage} \\
+        \hline
+        V1 & $(45T_a + 2K_a + 6T_t) * \overline{S}$ & $O\!\left((T_a + K_a + T_t) * \overline{S}\right)$ \\
+        \hline
+        V2 & $(36T_a + 2K_a + 2N_a + 6T_t) * \overline{S} + 18T_a * \overline{N}$  & $O\!\left((T_a + K_a + N_a + T_t) * \overline{S} + T_a * \overline{N}\right)$ \\
+        \hline
+    \end{tabular}
+    \caption{Storage complexity comparison.}
+    \label{tbl:storage-complexity:formulas}
+\end{table}
+
+
+To conclude, in both versions storage complexity scales linearly. Although, in \gls{SEnTriQ} V2 the number of ciphertexts increases by approximately $9T_a + 2N_a$ relative to \gls{SEnTriQ} V1, the storage overhead is substantially higher due to the increase in size of the ciphertexts generated with the \gls{DGK} cryptosystem.
+
+\section{Experimental Evaluation}
+\label{ch5:setup-methodology}
+
+\subsection{Setup \& Methodology} 
+
+To measure the performance and inference capabilities of \gls{SEnTriQ} we used the \gls{LUBM} benchmark \autocite{Guo2005-ja}, which is considered a reference in the domain. To run the experiments we utilized \emph{Artillery} \autocite{Talk-to-salesUnknown-oe}, a load testing tool. 
+
+We converted the experiment scenarios in \gls{LUBM} to \emph{Artillery} test scenarios: configuration files written in their YAML-based \gls{DSL}. Complementary to the test scenarios we also implemented a custom processor, to output \gls{LUBM} specific metrics, such as \emph{completeness} and \emph{soundness}.
+
+The test datasets were generated using the \gls{LUBM} data generation tool \emph{UBA1.7}, in single thread mode and with the \emph{consolidate} flag set to \emph{full}. This allowed us to have 1 file per dataset.
+
+The experimental evaluation was conducted in a system running \emph{Ubuntu~24.04.3 LTS}, with an \emph{AMD Ryzen~7 1700} CPU (16 cores) and 128GiB of DDR4 RAM.
+
+\subsubsection{LUBM Scenarios}
+
+The test scenario and custom processor implementations can be consulted in Listings \ref{lubm-artillery-scenario} and \ref{lubm-artillery-config}. The experiment was run for each dataset, and for both versions of \gls{SEnTriQ}. To represent the datasets we will use a notation similar to that in \autocite{Guo2005-ja}. We denote lubm(N) as the dataset that contains N universities beginning at University0 and is generated using a seed with value 0. We used the example dataset lubm(0) found in \autocite{UnknownUnknown-ni}, containing a single university and department, and generated 5 other datasets: lubm(1), lubm(2), lubm(3), lubm(4), lubm(5). 
+
+Succinctely, the test scenario run was the following:
+
+\begin{enumerate}
+  \item \textbf{POST} \emph{/Client/api/users} - Create a new basic user with random username and password.
+  \item \textbf{POST} \emph{/Client/api/users/auth} - Authenticate user.
+  \item \textbf{POST} \emph{/Client/api/users/<username>/upgrade} - Request role upgrade.
+  \item \textbf{POST} \emph{/Client/api/users/auth} - Authenticate the admin user.
+  \item \textbf{GET} \emph{/Client/api/users/admin/requests} - List role change requests.
+  \item \textbf{PUT} \emph{/Client/api/users/admin/requests/<role\_request\_ID>} - Process role request, and validate role upgrade to \emph{PRIVILEGED}.
+  \item \textbf{POST} \emph{/Client/api/users/auth} - Re-authenticate the user.
+  \item \textbf{POST} \emph{/Client/api/triplestores/encrypted/<version>} - Create a new random triplestore.
+  \item \textbf{POST} \emph{/Client/api/triplestores/encrypted/<version>/upload} - Upload the dataset (\emph{Abox}), set \emph{schema} query string to \emph{true}.
+  \item \textbf{POST} \emph{/Client/api/triplestores/encrypted/<version>/upload} - Upload the \gls{LUBM} ontology (TBox), set \emph{schema} query string to \emph{true}.
+  \item \textbf{GET} \emph{/Client/api/triplestores/<triplestoreID>/<username>} - Retrieve triplestore size information.
+  \item \textbf{POST (loop over \gls{LUBM} queries)} \emph{/Client/api/triplestores/encrypted/<version>/query} - Execute \gls{SPARQL} query, with \emph{transitivityDepth} set to 2 and \emph{expansionDepth} set to 3. Capture latency information and answer length. If the query is executed against lubm(1), evaluate \emph{soundness} and \emph{completeness}. Repeat 10 times.
+  \item \textbf{DELETE} \emph{/Client/api/triplestores/encrypted/<version>/<triplestoreID>/<username>} - Delete triplestore.
+\end{enumerate}
+
+\subsection{Experimental Results}
+
+In this Section we will present the experimental results captured.
+
+\subsubsection{Repository Size \& (Up)load Latency}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{Figures/chapter5/lubm/size_vs_triples.png}
+    \caption{Dataset size versus triples.}
+    \label{plot-size-vs-triples}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{Figures/chapter5/lubm/upload_latency_vs_triples.png}
+    \caption{Dataset upload latency versus triples.}
+    \label{plot-latency-vs-triples}
+\end{figure}
+
+We present the dataset size and upload latency, per dataset, in Figures \ref{plot:upload-size}, \ref{plot:upload-latency}. In Figures \ref{plot-size-vs-triples} and \ref{plot-latency-vs-triples}, we plot the dataset size, and upload latency, against their volume of triples. Finally, in Figure \ref{plot:upload-ontology-latency}, we present the ontology upload latency.
+
+Upload latency is higher for \gls{SEnTriQ} V2 and varies similarly to \gls{SEnTriQ} V1. Both upload latency and dataset size increase, as the number of triples in the datasets also increases. The ontology upload latency is similar for both versions, and consistent between datasets. 
+
+These results are in line with the expectations: the ontology size is constant, and its storage complexity is the equivalent in both versions; storage complexity in \gls{SEnTriQ} V2 is higher, hence the higher latency and dataset size.
+
+\subsubsection{Query Response Latency}
+
+We present the query response latency size, for each dataset, per \gls{SEnTriQ} version, in Figures \ref{plot-latency-0}, \ref{plot-latency-1}, \ref{plot-latency-2}, \ref{plot-latency-3}, \ref{plot-latency-4}, \ref{plot-latency-5}. 
+
+In Figure \ref{plot-query-latency-all} we plot the query response latency size, for all datasets, per \gls{SEnTriQ} version. Furthermore, in Figures \ref{plot-query-latency-vs-triples-v1} and \ref{plot-query-latency-vs-triples-v2}, we plot the query response latency, against the target dataset volume of triples. 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{Figures/chapter5/lubm/latency_all.png}
+    \caption{Query response latency.}
+    \label{plot-query-latency-all}
+\end{figure}
+
+Query response latency is higher for \gls{SEnTriQ} V2 and varies similarly to \gls{SEnTriQ} V1, for each query. Furthermore, for each version, it increases linearly has the number of triples in the datasets also increase. 
+
+These results are again, in line with the expectations. The number of generated query jobs, depends uniquely on the \emph{transitivityDepth}, \emph{expansionDepth} and the queries' content. With fixed query contents, and inference parameters, they would only increase if the ontology size also increased, but it remains constant for each dataset. Hence, the number of query jobs is the same for each query, independent of the size of the \emph{Abox} size.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{Figures/chapter5/lubm/query_latency_vs_triples_v1.png}
+    \caption{Query response latency versus triples (\gls{SEnTriQ} V1).}
+    \label{plot-query-latency-vs-triples-v1}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{Figures/chapter5/lubm/query_latency_vs_triples_v2.png}
+    \caption{Query response latency versus triples (\gls{SEnTriQ} V2).}
+    \label{plot-query-latency-vs-triples-v2}
+\end{figure}
+
+However, the number of \emph{Abox} triples does increase between datasets, which results in higher keyword frequencies. The query evaluation complexity scales linearly to the keyword frequency. With a constant number of query jobs, variation for each version of \gls{SEnTriQ} only depends on the variation of \emph{Abox} triples, which explains the linear increase, as the size of datasets grows.
+
+Finally, between \gls{SEnTriQ} versions, the higher latency of version V2, is explained by the extra round of communication between the Client and Triplestore, before generating the final result. Furthermore, the size of the ciphertexts produced by the \gls{DGK} cryptosystem tend to be higher, which also hinders performance.
+
+
+
+
+\subsubsection{Query Completeness \& Soundness}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{Figures/chapter5/lubm/soundness_completeness_lubm-1_v1.png}
+    \caption{Soundness and correctness, for lubm(1) (\gls{SEnTriQ} V1).}
+    \label{plot-soundness-completeness-v1}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{Figures/chapter5/lubm/soundness_completeness_lubm-1_v2.png}
+    \caption{Soundness and correctness, for lubm(1) (\gls{SEnTriQ} V2).}
+    \label{plot-soundness-completeness-v2}
+\end{figure}
+
+Completeness and soundness was only evaluated for lubm(1), for which we found the reference answers \autocite{noauthor_undated-hl}. Figures \ref{plot-soundness-completeness-v1} and \ref{plot-soundness-completeness-v2} show perfect soundness and completeness, for both versions of \gls{SEnTriQ}.
+
+For correctness, we evaluated if the number of bindings returned for each query, remained consisted between both versions. Figures \ref{plot-query-results-0}, \ref{plot-query-results-1}, \ref{plot-query-results-2}, \ref{plot-query-results-3}, \ref{plot-query-results-4}, \ref{plot-query-results-5} show that the number remains consistent between both versions.
+
+
+\section{Security Analysis}
+\label{ch5:security-analysis}
+
+In this Section we will discuss the security of \gls{SEnTriQ}, taking into consideration its security model. We will start by formalizing the security guaranties, and finish by defining the security properties.
+
+\subsection{SEnTriQ Security Guaranties}
+
+We have defined the security model in Section \ref{ch3:sec:solution-models:security-model}, but we will additionally consider that an adversary $\mathcal{A}$ can only compromise either the Triplestore or the Proxy components, not both simultaneously.
+
+\subsubsection{Leakage Definition}
+
+Let $T(n)$, $E(n)$, $T(eq)$, and $E(eq)$ be respectively, node trapdoors, encrypted nodes, equality tag trapdoors, and encrypted trapdoors, stored at the triplestore. Let $Bt$, $O(V)$, $Q_r$ be, respectively, the set of binding tables, obfuscated variables and query result, temporarily stored in memory during query evaluation at the Proxy. We will denote the randomized query execution plan as $\pi(Qp)$. 
+
+Furthermore, $n$ is a $k$-bit \gls{RSA} modulus, $m' \in \mathbb{Z}^*_n$ is a masking value and the multiplicative blinding operator is denoted as $B(\cdot)$. The encryption and decryption schemes are specified as $E_{\text{CRYPTO}}(\cdot)$ and $D_{\text{CRYPTO}}(\cdot)$, where $\text{CRYPTO}$ is the cryptographic algorithm. The cryptographic keys are specified as $K_{\text{CRYPTO}}$. 
+
+Let $I(\cdot)$ be a function that, when applied to a trapdoor, reveals its associated dataset. Finally, let $\sigma(\cdot)$ be a function that, when applied to ciphertexts, captures their equivalence and frequency. More specifically, $\sigma(E_{\text{DET}}(\mathrm{bindings}))$ reveals which ciphertexts in the binding tables are equal and how frequently they occur, without disclosing the plaintext, whereas $\sigma(D_{\text{DGK}_{eq}}(B(E_{\text{DGK}}(\mathrm{eqTags}))))$ represents the equality and frequency of equality tags after applying multiplicative blinding.
+
+We define leakage as a function $\mathcal{L}_{C}^{V}$, where version $V \in \{V1,V2\}$ and component $C \in \{\mathrm{Triplestore}, \mathrm{Proxy}\}$:
+
+\begin{align}
+    \label{equation:leakage-functions-triplestores}
+    \begin{split}
+        \mathcal{L}_{Triplestore}^{V1} &= ( T(n), E(n), I(T(n))) \\
+        \mathcal{L}_{Triplestore}^{V2} &= ( T(eq), E(n), E(eq), m, n, I(T(eq)), I(E(eq))) \\
+    \end{split}
+\end{align}
+
+\begin{align}
+    \label{equation:leakage-functions-proxy}
+    \begin{split}
+        \mathcal{L}_{Proxy}^{V1} &= (Bt, O(V), E_{DET}(\mathrm{bindings}), \sigma(E_{DET}(\mathrm{bindings})), \pi(Qp), Q_r, K_{\text{RND}}) \\
+        \mathcal{L}_{Proxy}^{V2} &= (Bt, O(V), D_{\text{DGK}_{eq}}(B(E_{\text{DGK}}(\mathrm{eqTags}))), \sigma(D_{\text{DGK}_{eq}}(B(E_{\text{DGK}}(\mathrm{eqTags})))), \\ &\;\;\;\;\;\pi(Qp), Q_r, K_{\text{DGK}_{eq}}) \\
+    \end{split}
+\end{align}
+
+\subsubsection{Indistinguishability Games}
+
+For each version $V \in \{V1,V2\}$ and component $C \in \{\mathrm{Triplestore}, \mathrm{Proxy}\}$, the indistinguishability game $G^V_C$ proceeds as follows:
+
+\begin{enumerate}
+    \item \textbf{Adversary}: $\mathcal{A}$, restricted to component $C$, chooses two challenge query sets $Q_0$ and $Q_1$.
+    \item \textbf{Challenger}: Flips a fair random bit $b \in \{0,1\}$, then runs the \gls{SEnTriQ} protocol version $V$ on query set $Q_b$.
+    \item \textbf{Challenger}: sends $\mathcal{A}$ the resulting \emph{real view} $\mathrm{RealView}_C^{V}$ seen by component $C$.
+    \item \textbf{Simulator}: $\mathcal{S}_C^{V}$, given only leakage $\mathcal{L}_C^{V}(Q_b)$, produces a \emph{simulated view} $\mathrm{SimView}_C^{V}$.
+    \item \textbf{Adversary}: $\mathcal{A}$ receives either $\mathrm{RealView}_C^{V}$ or $\mathrm{SimView}_C^{V}$, chosen at random, and attempts to guess $b$.
+\end{enumerate}
+
+The adversary's advantage is measured as
+
+\begin{align}
+    \label{equation:adversary-advantage}
+    \begin{split}
+        \mathrm{Adv}_{\mathcal{A}}^{V,C} = \left| \Pr[ \mathcal{A}(\mathrm{RealView}_C^{V})=b ] - \Pr[ \mathcal{A}(\mathrm{SimView}_C^{V})=b ] \right|
+    \end{split}
+\end{align}
+
+
+IND-CKA1 or IND-CKA2 holds if the advantage is negligible for any polynomial-time adversary $\mathcal{A}$.
+
+
+\subsubsection{Security Proofs (SEnTriQ V1)}
+
+\begin{theorem} 
+    Against an \emph{honest-but-curious} adversary which can compromise either the Triplestore or the Proxy component, but not both simultaneously, the \gls{SEnTriQ} V1 protocol achieves \gls{IND-CKA1} security, but not \gls{IND-CKA2} security.
+\end{theorem}
+
+\begin{proof} \hfill
+
+    \paragraph{Triplestore Simulator $\mathcal{S}_{Triplestore}^{V1}$}
+
+    \begin{enumerate}
+        \item Receives leakage $\mathcal{L}_{Triplestore}^{V1}$.
+        \item Generate simulated random trapdoors $T'(n)$ independent of the queries, but consistent with targeted dataset (preserving the dataset association).
+        \item Generate simulated randomly encrypted ciphertexts $E'(n)$, referenced by $T'(n)$.
+        \item Output $\mathrm{SimView}_{Triplestore}^{V1} = (E'(n), T'(n), I(T(n)))$.
+    \end{enumerate}
+
+    \paragraph{Running $G^{V1}_{Triplestore}$}
+
+    \begin{enumerate}
+        \item \textbf{Adversary}: $\mathcal{A}$ picks query sets $Q_0, Q_1$.
+        \item \textbf{Challenger}: flips $b$, runs protocol \gls{SEnTriQ} on $Q_b$ and outputs \linebreak$\mathrm{RealView}^{V1}_{Triplestore}$.
+        \item \textbf{Simulator}: $\mathcal{S}_{Triplestore}^{V1}$ receives $\mathcal{L}_{Triplestore}^{V1}$ and outputs $\mathrm{SimView}_{Triplestore}^{V1}$.
+        \item \textbf{Adversary}: $\mathcal{A}$ attempts to output $b$. 
+    \end{enumerate}
+
+    \paragraph{Proxy Simulator $\mathcal{S}_{Proxy}^{V1}$}
+
+    \begin{enumerate}
+        \item Receives leakage $\mathcal{L}_{Proxy}^{V1}$.
+        \item Generates a new secret key $K'_{\text{RND}}$.
+        \item Generates $E_{DG}(\mathrm{bindings'})$ as follows: for each binding in $E_{DET}(\mathrm{bindings})$, creates a fresh deterministic ciphertext according to $\sigma(E_{DET}(\mathrm{bindings}))$, and keeps track of the mapping between them.
+        \item Generates a new set of variables $O(V')$ and constructs a query execution plan, respecting the structure of $\pi(Qp)$. The new plan $\pi(Qp')$ has equivalent jobs, with new random identifiers, that use variables from $O(V')$.
+        \item Creates $Bt'$ as follows: for each binding table in $Bt$, creates a new binding table populated with values from $E_{DET}(\mathrm{bindings'})$, according to the saved mappings.
+        \item Constructs a simulated $Q_r'$, based on $Q_r$, but filled with values from $E_{DET}(\mathrm{bindings'})$ and according to the saved mappings.
+        \item Output $\mathrm{SimView}_{Proxy}^{V1} = (Bt', O(V'), E_{DET}(\mathrm{bindings'}), \sigma(E_{DET}(\mathrm{bindings'})), \pi(Qp'),$\linebreak$ Q_r', K'_{\text{RND}})$.
+    \end{enumerate}
+
+    \paragraph{Running $G^{V1}_{Proxy}$}
+
+    \begin{enumerate}
+        \item \textbf{Adversary}: $\mathcal{A}$ picks query sets $Q_0, Q_1$.
+        \item \textbf{Challenger}: flips $b$, runs protocol \gls{SEnTriQ} on $Q_b$ and outputs \linebreak$\mathrm{RealView}^{V1}_{Proxy}$.
+        \item \textbf{Simulator}: $\mathcal{S}_{Proxy}^{V1}$ receives $\mathcal{L}_{Proxy}^{V1}$ and outputs $\mathrm{SimView}_{Proxy}^{V1}$.
+        \item \textbf{Adversary}: $\mathcal{A}$ attempts to output $b$. 
+    \end{enumerate}
+
+    The semantic security of the cryptographic primitives in use, ensure that \linebreak $\mathrm{Adv}_{\mathcal{A}}^{Triplestore, \; V1}$ is negligible, even after consecutive runs. 
+    
+    Due to the deterministic encryption of bindings, with a single run of $G^{V1}_{proxy}$, \linebreak $\mathrm{Adv}_{\mathcal{A}}^{Proxy, \; V1}$ is negligible. However, consecutive runs of $G^{V1}_{Proxy}$ will allow $\mathcal{A}$ to keep track of past views, their respective plan size, variable count, ciphertexts and frequency. Because ciphertexts are deterministic, $\mathcal{A}$ will be able to associate ciphertext between different views and construct frequency tables. If they always choose the same set of queries, eventually they will see repeated views. Thus, $\mathrm{Adv}_{\mathcal{A}}^{Triplestore, \; V1}$ is no longer negligible.
+\end{proof}
+
+\subsubsection{Security Proofs (SEnTriQ V2)}
+
+\begin{theorem} 
+    Against an \emph{honest-but-curious} adversary which can compromise either the Triplestore or the Proxy component, but not both simultaneously, the \gls{SEnTriQ} V2 protocol achieves \gls{IND-CKA1} and \gls{IND-CKA2} security.
+\end{theorem}
+
+\begin{proof} \hfill
+
+    \paragraph{Triplestore Simulator $\mathcal{S}_{Triplestore}^{V2}$}
+
+    \begin{enumerate}
+        \item Receives leakage $\mathcal{L}_{Triplestore}^{V2}$.
+        \item Generate simulated random trapdoors $T'(eq)$ independent of the queries, but consistent with targeted dataset (preserving the dataset association).
+        \item Generate simulated randomly encrypted ciphertexts $E'(eq)$, referenced by  $T'(eq)$, and $E'(n)$, referenced by $E'(eq)$.
+        \item Samples a new mask $m' \in \mathbb{Z}^*_n$ and computes $B(E'(eq))$.
+        \item Output $\mathrm{SimView}_{Triplestore}^{V2} = ( T'(eq), E'(n), E'(eq), I(T'(eq)), I(E'(eq)), m', n, B(E'(eq)))$.
+    \end{enumerate}
+
+    \paragraph{Running $G^{V2}_{Triplestore}$}
+
+    \begin{enumerate}
+        \item \textbf{Adversary}: $\mathcal{A}$ picks query sets $Q_0, Q_1$.
+        \item \textbf{Challenger}: flips $b$, runs protocol \gls{SEnTriQ} on $Q_b$ and outputs \linebreak$\mathrm{RealView}^{V2}_{Triplestore}$.
+        \item \textbf{Simulator}: $\mathcal{S}_{Triplestore}^{V2}$ receives $\mathcal{L}_{Triplestore}^{V2}$ and outputs $\mathrm{SimView}_{Triplestore}^{V2}$.
+        \item \textbf{Adversary}: $\mathcal{A}$ attempts to output $b$. 
+    \end{enumerate}
+
+    \paragraph{Proxy Simulator $\mathcal{S}_{Proxy}^{V2}$}
+
+    \begin{enumerate}
+        \item Receives leakage $\mathcal{L}_{Proxy}^{V2}$.
+        \item Generates a new secret key $K'_{\text{DGK}_{eq}}$.
+        \item Generates $E_{DGK_{DET}}(\mathrm{bindings'})$ as follows: for each binding in \linebreak $D_{\text{DGK}_{eq}}(B(E_{\text{DGK}}(\mathrm{eqTags})))$, creates two values one deterministic and another randomized. These values have similar sizes to $D_{\text{DGK}_{eq}}(B(E_{\text{DGK}}(\mathrm{eqTags})))$ and to \linebreak $B(E_{\text{DGK}}(\mathrm{eqTags}))$ and respect $\sigma(D_{\text{DGK}_{eq}}(B(E_{\text{DGK}}(\mathrm{eqTags}))))$. The simulator keeps track of the mapping between them. We will refer to the deterministic and random values as $\text{DET}(eqTags')$ and $\text{RND}(eqTags')$.
+        \item Generates a new set of variables $O(V')$ and constructs a query execution plan, respecting the structure of $\pi(Qp)$. The new plan $\pi(Qp')$ has equivalent jobs, with new random identifiers, that use variables from $O(V')$.
+        \item Creates $Bt'$ as follows: for each binding table in $Bt$, creates a new binding table populated with values from $\text{DET}(eqTags')$, according to the saved mappings.
+        \item Constructs a simulated $Q_r'$, based on $Q_r$, but filled with values from $\text{RND}(eqTags')$ and according to the saved mappings.
+        \item Output $\mathrm{SimView}_{Proxy}^{V2} = (Bt', O(V'), \text{DET}(eqTags'), \sigma(\text{DET}(eqTags')), \pi(Qp'), Q_r',$ \linebreak $K'_{\text{DGK}_{eq}})$.
+    \end{enumerate}
+
+    \paragraph{Running $G^{V2}_{Proxy}$}
+
+    \begin{enumerate}
+        \item \textbf{Adversary}: $\mathcal{A}$ picks query sets $Q_0, Q_1$.
+        \item \textbf{Challenger}: flips $b$, runs protocol \gls{SEnTriQ} on $Q_b$ and outputs \linebreak$\mathrm{RealView}^{V2}_{Proxy}$.
+        \item \textbf{Simulator}: $\mathcal{S}_{Proxy}^{V2}$ receives $\mathcal{L}_{Proxy}^{V2}$ and outputs $\mathrm{SimView}_{Proxy}^{V2}$.
+        \item \textbf{Adversary}: $\mathcal{A}$ attempts to output $b$. 
+    \end{enumerate}
+
+    The semantic security of the cryptographic primitives in use, ensure that \linebreak $\mathrm{Adv}_{\mathcal{A}}^{Triplestore, \; V2}$ is negligible, even after consecutive runs. 
+    
+    Like in version V1, with a single run of $G^{V2}_{proxy}$, $\mathrm{Adv}_{\mathcal{A}}^{Proxy, \; V2}$ is negligible. On the contrary, consecutive runs of $G^{V2}_{Proxy}$ do not provide any change in $\mathrm{Adv}_{\mathcal{A}}^{Proxy, \; V2}$. The multiplicative blinding ensures that deterministically encrypted equality tags are not linkable between different views.
+\end{proof}
+
+
+\subsection{Security Properties}
+
+Given the security guaranties of \gls{SEnTriQ} we can now define a set of security properties:
+
+\begin{enumerate}
+    \item An external observer will not be able to learn any useful information from eavesdropping messages sent between components.
+    \item An attacker will not be able to impersonate any component.
+    \item An attacker will not be able to tamper with messages sent between components.
+    \item An attacker with access to the \emph{Triplestore} component will learn nothing more than the size of a triplestore and its \emph{search} and \emph{access} patterns.
+    \item Regarding \emph{term equality} during intermediate set operations between \emph{bindings}, an attacker with access to the \emph{Proxy} component will learn nothing more than:
+        \begin{enumerate}
+            \item \emph{\gls{SEnTriQ} V1}: the equality of all terms, belonging to a series of queries, targeting the same triplestore.
+            \item \emph{\gls{SEnTriQ} V2} the equality of all terms present in the graph patterns of individual queries. The bindings of different queries are indistinguishable.
+        \end{enumerate}
+\end{enumerate}
+
+Properties 1, 2 and 3 are guaranteed by the secure communication between components, which follow the \glsxtrshort{HTTPS} \autocite{noauthor_undated-yf} protocol and \glsxtrshort{TLS} \autocite{noauthor_undated-kt} data encryption with mutual authentication. Properties 4 and 5 are held by the \gls{IND-CKA1} and \gls{IND-CKA2} security guaranties of the \gls{SEnTriQ} protocol.
+
+\section{Final Discussion}
+\label{ch5:final-discussion}
+
+Both implementations come with a trade-off between security and performance.
+
+\gls{SEnTriQ} V1 provides data confidentiality, but does not achieve \gls{IND-CKA2} security. An adversary can associate the leakage produced by multiple queries targeting the same triplestore, which allows the computation of the frequency distribution of all observed terms and simplifying the execution of \emph{leakage-abuse} attacks \autocite{Jutla2021-af, Hahn2019-sg, Shafieinejad2021-rb}. This can be especially problematic during \gls{SPARQL} query evaluation, as these may require a high volume of equality checks. A situation further aggravated when we apply query rewriting techniques.
+
+\gls{SEnTriQ} V2 provides data confidentiality and achieves \gls{IND-CKA2} security. However, the enhanced security guaranties come at the expense of higher time and space complexity.
+
+From the experimental evaluation results, we argue that both versions remain practical to use. They support a wide range of \gls{SPARQL} queries, provide reasonable upload and query response latency, and achieve perfect results for soundness and completeness.

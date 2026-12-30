@@ -1,0 +1,141 @@
+%!TEX root = ../template.tex
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Config/7_package.tex
+%% NOVA thesis configuration file
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\typeout{NT FILE Config/5_packages.tex}%
+
+%%============================================================
+%%  ADD YOUR PACKAGES AND OTHER CUSTOMIZATIONS HERE
+%%============================================================
+\usepackage{paralist}     % To enable costumizble enumerates.  See the documentation.
+
+\usepackage{makecell}      % Multilie table cells and control vertical and horizontal alignment
+% \usepackage{indentfirst}       % Indent first list after a (sub)section title
+
+% \usepackage{algorithm2e}
+% \RestyleAlgo{ruled}
+
+\usepackage{graphicx}
+
+% \usepackage{refcheck}     % list used and unused labels
+\usepackage{amsthm}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+
+\usepackage{listings}    % Fontification of source code listingsConfig/5_packages.tex
+                         % In alternative, use the package “minted” (highly recomended)
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codeblack}{rgb}{0.15,0.15,0.15}
+
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstset{
+    keywordstyle=\color{black}\textbf,
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    aboveskip=20pt,
+    captionpos=b,
+    numbers=left,
+    tabsize=2,
+    float,
+    frame=single,
+    columns=fullflexible,
+    breaklines=true,
+    postbreak=\mbox{\textcolor{blue}{$\hookrightarrow$}\space},
+    extendedchars=true,
+    mathescape=true,
+    morekeywords={if, then, else, equals, elif, or, and, return, function, state, foreach, in, do, while, not, split, switch, case, throw, try, catch, for, range, get, break, enc, generateKey, generateRandomIv, generateRandom, generateZeroFilledIV, generateRandomString, loadState, exec, encryptSchemaTriples, encryptTriples, encryptNode, encryptKeywordInfo, add, encryptSchemaNode, deriveKey, incrementKeywordFrequency, generateTrapdoor, generateTrapdoorAndIncrementIV, generateTriplePatternTrapdoors, setKeywordFrequencies, getSchemaKeyword, getIvDET, getKeywordsMasterKey, getRNDKey, getDETKey, getEncryptedNodes, clearNodes, clearFrequencies, enc, state, parseNode, parseKeyword, encryptTriple, decryptNode, decrypt, delegateJob, exec, generateSPARQLResult, peek, poll, getFinishedJobs, isFinished, getPendingJobs, getCurrentJob, getSPARQLResult, delete, save, generateIndex, deleteTriple, saveTriple, search, fetchBindings, createBindingsTable, generateNode, generateID, createBlankNode, createIRINode, createLiteralNode, execSearch, execProject, execOrderBy, execDistinct, execSlice, execJoin, execUnion, execOptional, execMinus, join, union, leftOuterJoin, minus, generateResults, generateBindings, createTreeSet, createLinkedList, createHashSet, slice, sort, setVariables, addBinding, addPattern, savePatternID, getVariables, getBindings, getPatternIDs, getPatterns, project, copy, copyAllBindings, sample, retain, copyBindings, joinPatterns, equalPatterns, getKeys, getQueryPlan, createQueue, createAlgebraGenerator, getContext, create, setConstructTemplate, getConstructTemplate, getTriples, generatePlan, compile, getOperations, getQueryType, setQueryType, getUploadTemplate, getDeleteTemplate, pushJob, visit, visitUpdate, walk, addLast, getID, generateSearchJobs, generateJoinJob, generateOptionalJob, generateMinusJob, generateUnionJob, generateDistinctJob, generateOrderByJob, generateProjectJob, generateSliceJob, getQuads, createOpBGP, hasInsertClause, getInsertQuads, hasDeleteClause, getDeleteQuads, getWherePattern, getPattern, pushSearch, extractVars, generateRandomJoinPipeline, parsePattern, createSearchJob, extractVariablesPattern, generateAdjacencyMatrix, bfsSearch, createJoinJob, getLast, createEmptyResultJob, push, getJobID, getVars, getSubOp, createProjectJob, createDistinctJob, createOrderByJob, getConditions, createSliceJob, getStart, getLength, OptionalJob, createMinusJob, getLeft, getRight, createUnionJob, createArrayList, fetchConfig, generateRandomString, saveSchemaTriple, createStorageEngine, evaluateQuery, saveTriples, deleteTriples, executeSPARQLQuery, planQuery, generateFinalResult, createSPARQLQueryPlanner, generateSELECTResults, generateCONSTRUCTResults, generateASKResults, generateDESCRIBEResults, applyModifications, generateTriplesFromBindings, generateGraphFromBindings, generateJSONQueryResult, generateJSONFrequencyTable, createSPARQLQueryEngine, createQueryExecution, createQueryWorker, searchSchema, fecthSchema, setOntology, extractVarsOfBinaryJob, pushUnion, expandClass, expandProperty, getMaximumExpansionDepth, getSubClasses, getEquivalentClasses, getRestriction, getIntersectionWhereClassIsOperand, expandClassDisjunction, expandRestriction, getIntersection, expandClassConjunction, createVariable, pushJoin, isSymmetric, isTransitive, getTransitivityDepth, getEquivalentProperties, getInverseOf, expandProperties, createOntology, setContext, execInference, createOntologyModel, getGraph, execClassInference, execPropertyInference, listClasses, listAllOntProperties, convertToNode, getSubProperties, encryptTriplePattern, setEqTag, getEqTag, decryptRNDLayer, decryptDETLayer, getSecrets, commitUpload, commitDelete, update, prepareUpload, prepareDelete, expireUpload, expireDelete, batchExecute, batch, removeFirst, clearEqTags, extractKeyword, fetchKeywordsFrequencies, fecthEqTags, decryptEqTag, decryptContextualData, encryptContextualData, getValues, setEqTags, encrypt, createEncryptionScheme, executeUpdate, deleteTBox, deleteAll, upload, uploadTBox, batchExecuteDeleteTBox, batchExecuteUploadTBox, shuffle, ReInitialize, findPatterns, prepareSearch, prepareBindings, expireBindings, getSearchIDs, findEqTagGroup, fetchAndDecryptBindings, getPubDGK, unmask, getEqKey, generateMask, getDeobfuscationMap, applyModifiers, generateDGKRandom, generateInverseMask, prepareQuery, getSearchJobIDs, getKeywords, getSearches, decryptBindings, orderResults , obfuscate, generateSecureSearchJob, createSecureSearchJob, pushSecureSearch, saveSecrets, extractAccessToken, checkOwnerAccess, getSecrets, checkReadAccess, checkWriteAccess, deleteSecrets, cacheSession, expireSession, createCookie, getSession, userExists, saveUser, getPassword, getRole, checkIfOwnsAny, deleteUser, expireSession, setRole, saveRoleRequest, getPendingRoleRequest, getPendingRoleRequests, deleteRoleRequest, createLocksClient, checkIfOwns, getOwner, checkIfUserHasReadAccess, checkIfUserHasWriteAccess, triplestoreAccessListExists, saveTriplestoreAccessList, changeTriplestoreOwner, deleteTriplestoreAccessList, getTriplestores, getUserWithReadAccess, getUserWithWriteAccess, saveToken, deleteAccessToken, addLockToToken, deleteLockFromToken, getToken, revokeTriplestoreAccess, grantTriplestoreAccess, getPendingAccessRequest, getPendingAccessRequests, deleteAccessRequest, issueGrantRoleRequest, authCheck, acquireUserLock, releaseUserLock, acquireTriplestoreLock, releaseTriplestoreLock, checkIfTriplestoreLockExists, deleteUserTriplestoreLock, deleteAllUserLocks, deleteUserLocks, processRoleRequest, createAccessToken, getValue, checkIfActive, sessionCheck, fetchAccessToken, extractAccessToken, createSession, checkPassword, getPassword, extractSalt, hash, createTriplestoreAccessList, getTriplestores, getUsersWithAccess, changeTriplestoreOwner, issueAccessRequest, processAccessRequest,issueUpgradeRequest, issueDowngradeRequest, listPendingRoleRequests, issueRoleDecision, registerUser, auth, extractCookie, unregisterUser, createTriplestore, deleteTriplestore, listTriplestores, updateTriplestoreOwner, requestAccess, issueAccessDecision, grantAccess, revokeAccess, listUsersWithAccess, saveAccessRequest, getPrivKey, parallelStream, DGKEquals, filter, findAny, orElse, BigInteger, import, getEqTags, deleteEqTags, removeRNDLayer},
+    sensitive=false,
+    morecomment=[l]{//},
+    literate=
+        {:=}{$\leftarrow{}\:\:$}{1}
+        {:U}{$\cup{}\:\:$}{1}
+        {:bot}{$\bot{}$}{1}
+        {:neq}{$\neq{}\:\:$}{1}
+}
+
+\newcommand*\lsin{\lstinline[columns=fixed]}
+\newcommand{\novathesis}{\emph{NOVAthesis}}
+
+\setcounter{tocdepth}{3}
+
+\usepackage{float}
+\usepackage{caption}
+\captionsetup[table]{position=bottom}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Custom TODOs and comments
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage[colorinlistoftodos,textsize=tiny]{todonotes}
+\usepackage{soul}
+\definecolor{babyblue}{rgb}{0.54, 0.81, 0.94}
+\definecolor{burntsienna}{rgb}{0.91, 0.45, 0.32}
+\definecolor{bananayellow}{rgb}{1.0, 0.88, 0.21}
+\definecolor{celadon}{rgb}{0.67, 0.88, 0.69}
+
+\makeatletter
+\if@todonotes@disabled
+    \newcommand{\mytodo}[1]{}
+    \newcommand{\myrevise}[3]{#2}
+    \newcommand{\mysuggestion}[4]{#2}
+    \newcommand{\mycomment}[3]{#2}
+\else
+    \newcounter{todoCounter}
+    \newcommand{\mytodo}[1]
+    {
+        \stepcounter{todoCounter}
+        \sethlcolor{bananayellow}
+        \hl{T}\footnotemark[\thetodoCounter]
+        \sethlcolor{}
+        \renewcommand{\baselinestretch}{1}
+        \todo[color={bananayellow}, noline]{\thetodoCounter) \textit{TODO:} #1}
+    }
+    % \myrevise{author}{text to revise}{explanation}
+    \newcounter{notesCounter}
+    \newcommand{\myrevise}[3]{
+        \stepcounter{notesCounter}
+        \sethlcolor{burntsienna}
+        \hl{#2}\footnotemark[\thenotesCounter]
+        \sethlcolor{}
+        \renewcommand{\baselinestretch}{1}
+        \todo[color={burntsienna}, noline]{\textbf{\thenotesCounter) [{#1}]:} ~#3}
+    }
+
+    % \mysuggestion{author}{text to change}{suggestion}{explanation}
+    \newcommand{\mysuggestion}[4]{
+        \stepcounter{notesCounter}
+        \st{#2}
+        \sethlcolor{celadon}
+        \hl{#3}\footnotemark[\thenotesCounter]
+        \sethlcolor{}
+        \renewcommand{\baselinestretch}{1}%
+        \todo[color={celadon}, noline]{\textbf{\thenotesCounter) [{#1}]:} ~#4}
+    }
+    % \mycomment[highlight text]{author}{comment}
+    \newcommand{\mycomment}[3]{
+        \stepcounter{notesCounter}
+        \sethlcolor{babyblue}
+        \hl{#2}\footnotemark[\thenotesCounter]
+        \sethlcolor{}
+        \renewcommand{\baselinestretch}{1}%
+        \todo[nolist, color={babyblue}, noline]{\textbf{\thenotesCounter) [{#1}]:} ~#3}
+    }
+\fi
+
+\def\changemargin#1#2{\list{}{\rightmargin#2\leftmargin#1}\item[]}
+\let\endchangemargin=\endlist
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Math symbol definitions
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage{latexsym}
+\DeclareRobustCommand{\ojoin}{\rule[0.10ex]{.3em}{.4pt}\llap{\rule[1.40ex]{.3em}{.4pt}}}
+\newcommand{\leftouterjoin}{\mathrel{\ojoin\mkern-5.5mu\Join}}
+
+\makeatother

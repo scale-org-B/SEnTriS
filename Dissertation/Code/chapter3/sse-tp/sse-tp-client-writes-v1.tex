@@ -1,0 +1,170 @@
+State:
+    secrets := {}
+    $BATCH\_SIZE$ := fetchConfig($BATCH\_SIZE$)
+
+// $\{\textrm{SUCCESS}, \bot\} \leftarrow \textrm{SSE-TP}.CreateTriplestore(triplestoreID, \; [t_0, t_1, ..., t_n])$
+function createTriplestore($triplestoreID$, $triples_{ABox}$):
+    $scheme$ := createEncryptionScheme() 
+    $secrets$[$triplestoreID$] := $scheme$.getSecrets()
+    return executeUpdate($triplestoreID$, {}, $triples_{ABox}$, $scheme$)
+
+// $\{\textrm{SUCCESS}, \bot\} \leftarrow \textrm{SSE-TP}.DeleteTriplestore(triplestoreID, \; schema)$
+function deleteTriplestore($triplestoreID$, $schema$):
+    if $secrets$[$triplestoreID$] == :bot
+        return :bot
+    else:
+        if $schema$ == true:
+            return deleteTBox($triplestoreID$, $schema$)
+        return Triplestore.delete($triplestoreID$)
+
+// $\{\textrm{SUCCESS}, \bot\} \leftarrow \textrm{SSE-TP}.Upload(triplestoreID, \; [t_0, t_1, ..., t_n], \; schema)$
+function upload($triplestoreID$, $triples$, $schema$):
+    if $secrets$[$triplestoreID$] == :bot
+        return :bot
+    $scheme$ := createEncryptionScheme()
+    $scheme$.ReInitialize($secrets$[$triplestoreID$])
+    if $schema$ == true:
+        return uploadTBox($triplestoreID$, $triples$, $scheme$)
+    return executeUpdate($triplestoreID$, {}, $triples$, $scheme$)
+
+// $\{\textrm{SUCCESS}, \bot\} \leftarrow \textrm{SSE-TP}.Delete(triplestoreID, \; [t_0, t_1, ..., t_n])$
+function delete($triplestoreID$, $triples$):
+    if $secrets$[$triplestoreID$] == :bot
+        return :bot
+    $scheme$ := createEncryptionScheme()
+    $scheme$.ReInitialize($secrets$[$triplestoreID$])
+    return executeUpdate($triplestoreID$, $triples$, {}, $scheme$)
+
+// $\{\textrm{SUCCESS}, \bot\} \leftarrow \textrm{SSE-TP}.UpdateTriplestore(triplestoreID, \; triples_{delete}, \; triples_{upload})$
+function updateTriplestore($triplestoreID$, $triples_{delete}$, $triples_{upload}$):
+    if $secrets$[$triplestoreID$] == :bot
+        return :bot
+    $scheme$ := createEncryptionScheme()
+    $scheme$.ReInitialize($secrets$[$triplestoreID$])
+    return executeUpdate($triplestoreID$, $triples_{delete}$, $triples_{upload}$)
+
+function executeUpdate($triplestoreID$, $triples_{delete}$, $triples_{upload}$):
+    $deleteIDs$ := batchExecute($triplestoreID$, $scheme$, $triples_{delete}$, "DELETION")
+    $uploadIDs$ := batchExecute($triplestoreID$, $scheme$, $triples_{upload}$, "UPLOAD")
+    return Triplestore.update($triplestoreID$, $uploadIDs$, $deleteIDs$)
+
+function batchExecute($triplestoreID$, $scheme$, $triples$, $opType$):
+    $batchIDs$ := createLinkedList()
+    while $\#triples > 0$: 
+        $batch$ := createLinkedList()
+        for $i$ in range(0, $BATCH\_SIZE$):
+            if $\#triples > 0$:
+                $batch$.add($triples$.removeFirst())
+        if $\#batch > 0$:
+            $batchID$ := batch($triplestoreID$, $scheme$, $batch$, $opType$)
+            if $batchID$ == :bot:
+                throw BatchException()
+            $batchIDs$.add($batchID$)
+        $scheme$.clearNodes()
+    $scheme$.clearFrequencies()
+    return $batchIDs$
+
+function batch($triplestoreID$, $scheme$, $batch$, $opType$):
+    if $opType$ == "UPLOAD":
+        return prepareUpload($triplestoreID$, $batch$, $scheme$)
+    elif $opType$ == "DELETION":
+        return prepareDelete($triplestoreID$, $batch$, $scheme$)
+    else:
+        throw IllegalStateException()
+        
+function prepareUpload($triplestoreID$, $triples$, $scheme$):
+    $keywords$ := [$\#triples$]
+    $i$ := 0
+    foreach $t$ in $triples$:
+        $keyword$ := extractKeyword($triplePattern$) 
+        if $keyword$ :neq :bot:
+            $keywords$[$i$] := $keyword$
+            $i$++
+    $\textrm{\emph{f}}requencies$ := fetchKeywordsFrequencies($triplestoreID$, $keywords$, $scheme$)
+    $scheme$.setKeywordFrequencies($\textrm{\emph{f}}requencies$)
+    $encryptedNodes$ := $scheme$.encrypt($triples$, false)
+    return Triplestore.prepareUpload($triplestoreID$, $encryptedNodes$)
+
+function prepareDelete($triplestoreID$, $triples$, $scheme$):
+    $keywordsTrapdoors$ := $scheme$.generateTriplePatternTrapdoors($triples$)
+    $encryptedFrequencies$ := Triplestore.search($triplestoreID$, $triplePatternTrapdoors$)
+    $keywords$ := createArrayList($\#keywordsTrapdoors$.getKeys())
+    $totalTrapdoors$ := 0
+    foreach $keywordTrapdoors$ in $keywordsTrapdoors$.getValues():
+        $totalTrapdoors$ := $totalTrapdoors$ + $\#keywordTrapdoors$
+    $trapdoors$ := createArrayList($totalTrapdoors$)
+    foreach $keyword$ in $keywords$:
+        foreach $keywordTrapdoors$ in $keywordsTrapdoors$[$keyword$]:
+            foreach $trapdoor$ in $keywordTrapdoors$:
+                $trapdoors$.add($trapdoor$)
+    $encryptedFrequencies$ := Triplestore.search($triplestoreID$, $trapdoors$)
+    $o\textrm{\emph{ff}}set$ := 0
+    $deletions$ := createLinkedList()
+    foreach $keyword$ in $keywords$:
+        $length$ := $\#keywordsTrapdoors$[$keyword$]
+        for $i$ in range($o\textrm{\emph{ff}}set$, $o\textrm{\emph{ff}}set$ + $length$) 
+            $encryptedFrequency$ := $encryptedFrequencies$.get($i$)
+            if $encryptedFrequency$ :neq :bot:
+                $\textrm{\emph{f}}requency$ := $scheme$.decryptContextualData($encryptedFrequency$)
+                $deletions$.add($scheme$.generateTrapdoor($keyword$, $\textrm{\emph{f}}requency$))
+                $deletions$.add($trapdoors$.get($i$))
+        $o\textrm{\emph{ff}}set$ := $o\textrm{\emph{ff}}set$ + $length$
+    return Triplestore.prepareDelete($triplestoreID$, $trapdoors$)
+
+function uploadTBox($triplestoreID$, $triples$, $scheme$):
+    $keyword$ := $scheme$.getSchemaKeyword()
+    $\textrm{\emph{f}}requencies$ := fetchKeywordsFrequencies($triplestoreID$, [$keyword$], $scheme$)
+    $deletionIDs$ := {}
+    if $\textrm{\emph{f}}requencies[keyword] > 0$:
+        $deletionIDs$ := batchExecuteDeleteTBox($triplestoreID$, $\textrm{\emph{f}}requencies$[$keyword$], $scheme$)
+    $uploadIDs$ := batchExecuteUploadTBox($triplestoreID$, $triples$, $\textrm{\emph{f}}requencies$[$keyword$], $scheme$)
+    return Triplestore.update($triplestoreID$, $uploadIDs$, $deleteIDs$)
+
+function deleteTBox($triplestoreID$, $triples$, $scheme$):
+    $keyword$ := $scheme$.getSchemaKeyword()
+    $\textrm{\emph{f}}requencies$ := fetchKeywordsFrequencies($triplestoreID$, [$keyword$], $scheme$)
+    $deletionIDs$ := {}
+    if $\textrm{\emph{f}}requencies[keyword] > 0$:
+        $deletionIDs$ := batchExecuteDeleteTBox($triplestoreID$, $keyword$, $\textrm{\emph{f}}requencies$[$keyword$], $scheme$)
+    return Triplestore.update($triplestoreID$, createLinkedList(), $deleteIDs$)
+
+function batchExecuteDeleteTBox($triplestoreID$, $\textrm{\emph{f}}requency$, $keyword$, $scheme$):
+    $batchIDs$ := createLinkedList()
+    while $\#triples > 0$: 
+        $batch$ := createLinkedList()
+        for $i$ in range(0, $BATCH\_SIZE$):
+            if $\#triples > 0$:
+                $batch$.add($triples$.removeFirst())
+        if $\#batch > 0$:
+            $o\textrm{\emph{ff}}set$ := 0
+            while true:
+                $trapdoors$ := createLinkedList()       
+                for $i$ in range($o\textrm{\emph{ff}}set$, $BATCH\_SIZE$ + $o\textrm{\emph{ff}}set$):
+                    if $i < \textrm{\emph{f}}requency$:
+                        $trapdoors$.add($scheme$.generateTrapdoorAndIncrementIV($keyword$))
+                if $\#trapdoors > 0$:
+                    $batchID$ := Triplestore.prepareDelete($triplestoreID$, $encryptedNodes$)
+                    if $batchID$ == :bot:
+                        throw BatchException()
+                    $batchIDs$.add($batchID$)
+                    $o\textrm{\emph{ff}}set$ := $o\textrm{\emph{ff}}set$$ + $$BATCH\_SIZE$
+                else:
+                    break
+    $scheme$.clearFrequencies()
+    return $batchIDs$
+
+function batchExecuteUploadTBox($triplestoreID$, $triples$, $scheme$):
+    $batchIDs$ := createLinkedList()
+    while $\#triples > 0$: 
+        $batch$ := createLinkedList()
+        for $i$ in range(0, $BATCH\_SIZE$):
+            if $\#triples > 0$:
+                $batch$.add($triples$.removeFirst())
+        if $\#batch > 0$:
+            $encryptedNodes$ := $scheme$.encrypt($triples$, true)
+            $batchID$ := Triplestore.prepareUpload($triplestoreID$, $encryptedNodes$)
+            if $batchID$ == :bot:
+                throw BatchException()
+            $batchIDs$.add($batchID$)
+        $scheme$.clearNodes()
+    return $batchIDs$
